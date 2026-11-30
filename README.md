@@ -113,3 +113,5 @@ Node 22 or newer, no dependencies to install.
   GitHub App to push (the registry commit and merges).
 - The Pages deploy job in `.github/workflows/main.yml` is skipped while the
   repository is private.
+
+A line that a contributor must not be able to add.
