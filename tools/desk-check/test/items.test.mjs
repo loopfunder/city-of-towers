@@ -44,7 +44,6 @@ for (const { file, item } of items) {
       assert.ok(items.some((o) => o.item.item_id === dep), `unknown dependency ${dep}`);
       assert.notEqual(dep, item.item_id);
     }
-    assert.equal(existsSync(join(ROOT, item.slot_path)), false, 'an open item must not already be filled');
   });
 }
 

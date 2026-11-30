@@ -9,7 +9,9 @@ import { describeWorld, registryEntries, plotCenter, plotId, prismPositions, gho
 import { buildPlotsIndex, handleFrom, authorFrom, parseLog } from '../tools/registry/build-plots-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const exampleFiles = readdirSync(join(ROOT, 'plots')).filter((f) => /^p[0-9]{3}\.json$/.test(f));
+// The three seed plots. Contributors add more files to plots/ all the time, so these tests name
+// the seeds instead of reading whatever is in the folder.
+const exampleFiles = ['p001.json', 'p002.json', 'p003.json'];
 const examples = exampleFiles.map((file) => ({ file, text: readFileSync(join(ROOT, 'plots', file), 'utf8') }));
 
 function insidePlot(mesh, id) {
