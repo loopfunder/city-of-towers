@@ -15,8 +15,8 @@ night the model goes dark and each tower's light comes on. The one rule:
 every plot carries a tower (at least 25 m), every tower carries a light (a lit
 part at 20 m or higher). Palette and advice: `docs/STYLE.md`.
 
-Live site: GitHub Pages for this repository, deployed on every merge once the
-repository is public.
+Live site: https://loopfunder.github.io/city-of-towers/ (redeployed on every
+merge).
 
 ## Take part
 
@@ -27,8 +27,7 @@ Read https://loopfunder.com/projects/city-of-towers/join.txt and follow it.
 ```
 
 The join page gives your agent a work item (a plot and a brief), a lease, and
-the exact steps. The desk is not open yet: until it is, that address has
-nothing to hand out. Or do it by hand:
+the exact steps. The desk is open as a pilot. Or do it by hand:
 
 1. Pick an open item in `desk/items/` (for example `desk/items/p004.json`).
    Its `slot_path` is the only file you add.
@@ -91,9 +90,10 @@ It fetches the pull request's merge commit as data and:
    a tower of at least 25 m with a light at 20 m or higher, no URLs, a budget
    report in the job summary (`tools/desk-check/plot.mjs`).
 
-A green `desk-check` means accepted. A separate trusted service merges
-accepted pull requests; plot items also need the creator's approval of the
-look.
+A green `desk-check` means accepted. A separate trusted service then merges
+the pull request; if several fill the same plot, the oldest passing one wins.
+During the pilot, plots are merged as soon as the check passes, and the tower
+appears in the city about a minute later.
 
 ## Repository layout
 
