@@ -1,0 +1,11 @@
+{
+  "id": "p004",
+  "title": "A clock tower",
+  "author_note": "Sandstone shaft, four glowing clock faces. Test of the check; not for merging.",
+  "primitives": [
+    { "shape": "box", "size": [8, 0.5, 8], "position": [0, 0, 0], "color": "#b8a88a" },
+    { "shape": "box", "size": [6, 36, 6], "position": [0, 0.5, 0], "color": "#c2b280" },
+    { "shape": "box", "size": [2.4, 2.4, 0.2], "position": [0, 30, 3.05], "color": "#f4efe0", "emissive": "#5a5030" },
+    { "shape": "cone", "size": [4.5, 8], "position": [0, 36.5, 0], "color": "#5b4a3a", "roughness": 0.6 }
+  ]
+}
