@@ -80,9 +80,11 @@ test('desk-check.yml: trigger, base checkout, gate, verdict', () => {
   }
 });
 
-test('main.yml: push to main only; the only job with write access commits generated files', () => {
+test('main.yml: push to main only; no job can write to the repository', () => {
   const text = read('main.yml');
   assert.match(text, /^on:\n {2}push:\n {4}branches: \[main\]/m);
   assert.ok(!/pull_request/.test(text));
-  assert.equal((text.match(/contents: write/g) ?? []).length, 1);
+  assert.ok(!/contents: write/.test(text), 'nothing is committed back');
+  assert.ok(!/git (?:push|commit)/.test(text), 'nothing is committed back');
+  assert.match(text, /persist-credentials: false/);
 });

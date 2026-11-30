@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Regenerates plots/index.json from the plot files on main. Only
-// .github/workflows/main.yml runs this in CI; it is the only writer.
+// Builds plots/index.json from the plot files and the git history. The file
+// is never committed: .github/workflows/main.yml builds it when the site is
+// deployed, and you build it locally to preview.
 //   node tools/registry/build-plots-index.mjs           write plots/index.json
 //   node tools/registry/build-plots-index.mjs --check   exit 1 if it would change
 //

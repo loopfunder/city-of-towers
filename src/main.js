@@ -1,5 +1,5 @@
-// The viewer. Trusted code on main: it loads plots/index.json (generated on
-// main), fetches each listed plot file from this same site, and builds meshes
+// The viewer. Trusted code on main: it loads plots/index.json (built when the
+// site is deployed), fetches each listed plot file from this same site, and builds meshes
 // from the pure descriptions in geometry.js. All text from plots is shown with
 // textContent, never as HTML.
 //
@@ -318,12 +318,14 @@ async function loadJson(path) {
   return res.json();
 }
 
+let noPlotList = false;
 async function load() {
   let index = { plots: [] };
   try {
     index = await loadJson('plots/index.json');
   } catch (e) {
-    console.warn('no registry yet', e);
+    noPlotList = true;
+    console.warn('no plot list yet', e);
   }
   const entries = registryEntries(index);
   const plotsById = {};
@@ -403,7 +405,7 @@ function build(world) {
     scene.add(new THREE.LineSegments(geo, ghostMat));
   }
 
-  statusEl.textContent = `${world.built} of ${PLOT_COUNT} plots built`;
+  statusEl.textContent = noPlotList ? 'No plot list yet. Run: node tools/registry/build-plots-index.mjs' : `${world.built} of ${PLOT_COUNT} plots built`;
   applySky();
   aimAtBuilt(world);
   if (!touched && !walking) fitCamera();

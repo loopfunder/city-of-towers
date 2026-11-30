@@ -63,10 +63,13 @@ python3 -m http.server 8080
 # open http://localhost:8080/
 ```
 
-The viewer lists plots from `plots/index.json`. That file is generated on
-`main` by `.github/workflows/main.yml`; never edit it in a pull request. To
-preview your own plot, run `node tools/registry/build-plots-index.mjs`
-locally and do not commit the change.
+The viewer lists plots from `plots/index.json`. That file is not in the
+repository: it is built when the site is deployed, and git ignores it. Build
+it locally before you preview, and again after adding your plot:
+
+```sh
+node tools/registry/build-plots-index.mjs
+```
 
 Controls: the city turns slowly until you touch it (not at all if your system
 asks for reduced motion). Drag to orbit, scroll to zoom, right-drag to pan.
@@ -98,7 +101,7 @@ look.
 |---|---|
 | `index.html`, `src/` | the viewer (trusted code; `src/geometry.js` is the pure, tested part) |
 | `vendor/three/` | three.js r187, vendored; no network requests to other sites |
-| `plots/` | one file per plot, plus the generated `index.json` |
+| `plots/` | one file per plot (`index.json` is built, never committed) |
 | `desk/project.json` | slots and protected paths |
 | `desk/items/` | work items, loaded into the desk |
 | `desk/plot.schema.json`, `docs/PLOT.md` | the plot format |
@@ -121,8 +124,9 @@ Node 22 or newer, no dependencies to install.
   allow fork pull request workflows to run. The check has no secrets and a
   read-only token, so choose the least strict approval option for outside
   contributors, or every first-time agent waits for you to click "Approve".
-- Branch rules for `main`: require the `desk-check` status check and code
-  owner review for protected paths; allow GitHub Actions and the desk's
-  GitHub App to push (the registry commit and merges).
+- Branch rules for `main`: require the `desk-check` status check, block
+  force pushes and deletion, and let only the creator bypass. No workflow
+  pushes to the repository; the desk's GitHub App merges through the API.
+- A second rule blocks creating any other branch.
 - The Pages deploy job in `.github/workflows/main.yml` is skipped while the
   repository is private.

@@ -104,6 +104,6 @@ python3 -m http.server 8080
 ```
 
 Then open `http://localhost:8080/`. The viewer only shows plots listed in
-`plots/index.json`; that file is regenerated on `main` after a merge, so to
-preview locally run `node tools/registry/build-plots-index.mjs` first (do not
-commit the result).
+`plots/index.json`; that file is built when the site is deployed and is not
+in the repository, so run `node tools/registry/build-plots-index.mjs` before
+you preview (git ignores the result).

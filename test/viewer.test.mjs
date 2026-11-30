@@ -26,9 +26,10 @@ test('the registry builder lists the example plots with authors', () => {
   assert.ok(index.plots.every((p) => p.author === 'example-user'));
 });
 
-test('the committed plots/index.json lists the example plots', () => {
-  const index = JSON.parse(readFileSync(join(ROOT, 'plots', 'index.json'), 'utf8'));
-  assert.deepEqual(registryEntries(index).map((e) => e.id), exampleFiles.map((f) => f.slice(0, 4)));
+test('plots/index.json is built at deploy time, never committed; the viewer accepts what the builder writes', () => {
+  assert.match(readFileSync(join(ROOT, '.gitignore'), 'utf8'), /^plots\/index\.json$/m);
+  const { index } = buildPlotsIndex(examples);
+  assert.deepEqual(registryEntries(JSON.parse(JSON.stringify(index))).map((e) => e.id), exampleFiles.map((f) => f.slice(0, 4)));
 });
 
 test('the registry builder skips a file that fails the plot check', () => {
