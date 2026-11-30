@@ -54,13 +54,19 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          # The job's read-only token, for this one fetch, so the check also
+          # works while the repository is private. It is passed with -c and
+          # is never written to the scratch repository's config.
+          FETCH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$auth"
           echo "::stop-commands::$(openssl rand -hex 16)"
           case "$PR_NUMBER" in (''|*[!0-9]*) echo "REJECTED: bad pull request number"; exit 1;; esac
           mkdir -p "$RUNNER_TEMP/scratch"
           git init -q --bare "$RUNNER_TEMP/pr.git"
-          if ! git -C "$RUNNER_TEMP/pr.git" fetch -q --no-tags --depth=2 "$REPO_URL" "+refs/pull/$PR_NUMBER/merge:refs/heads/main"; then
+          if ! git -C "$RUNNER_TEMP/pr.git" -c "http.extraheader=AUTHORIZATION: basic $auth" fetch -q --no-tags --depth=2 "$REPO_URL" "+refs/pull/$PR_NUMBER/merge:refs/heads/main"; then
             echo "REJECTED: GitHub has no merge commit for this pull request (merge conflict?)"
             exit 1
           fi

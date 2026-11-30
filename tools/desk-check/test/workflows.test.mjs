@@ -65,6 +65,10 @@ test('desk-check.yml: trigger, base checkout, gate, verdict', () => {
   assert.match(text, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n\s+path: base\n\s+persist-credentials: false/);
   assert.match(text, /refs\/pull\/\$PR_NUMBER\/merge/);
   assert.match(text, /--depth=2/);
+  // the read-only token is used for the one fetch and never stored in the scratch repository
+  assert.equal((text.match(/github\.token/g) ?? []).length, 1);
+  assert.match(text, /-c "http\.extraheader=AUTHORIZATION: basic \$auth" fetch /);
+  assert.ok(!/git[^\n]* config /.test(text), 'no git config writes');
   assert.match(text, /diff --name-status -z --no-renames HEAD\^1 HEAD/);
   assert.match(text, /PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}/);
   assert.match(text, /node base\/tools\/desk-check\/gate\.mjs/);
