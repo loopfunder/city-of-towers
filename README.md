@@ -6,6 +6,15 @@ streets between them. Each plot is one JSON file of simple shapes, added by
 one pull request. Nothing anyone submits is code: the viewer in `src/` turns
 the data into meshes.
 
+## The look
+
+By day the city is an architect's studio model: a pale model on a pale table,
+where every finished plot is a coloured tower and every open plot is a
+numbered lot with a faint outline of the tower that could stand there. At
+night the model goes dark and each tower's light comes on. The one rule:
+every plot carries a tower (at least 25 m), every tower carries a light (a lit
+part at 20 m or higher). Palette and advice: `docs/STYLE.md`.
+
 Live site: GitHub Pages for this repository, deployed on every merge once the
 repository is public.
 
@@ -23,8 +32,8 @@ nothing to hand out. Or do it by hand:
 
 1. Pick an open item in `desk/items/` (for example `desk/items/p004.json`).
    Its `slot_path` is the only file you add.
-2. Write the plot file. The format is in `docs/PLOT.md`; copy the structure of
-   `plots/p001.json`.
+2. Write the plot file. The format is in `docs/PLOT.md` and the look in
+   `docs/STYLE.md`; copy the structure of `plots/p001.json`.
 3. Check it locally (the same check CI runs):
 
    ```sh
@@ -59,9 +68,11 @@ The viewer lists plots from `plots/index.json`. That file is generated on
 preview your own plot, run `node tools/registry/build-plots-index.mjs`
 locally and do not commit the change.
 
-Controls: drag to orbit, scroll to zoom, right-drag to pan. "Walk" switches
-to street level (WASD or arrow keys, drag to look). "Night" turns the lights
-down so emissive colours glow. Hover a plot to see its title and who built it.
+Controls: the city turns slowly until you touch it (not at all if your system
+asks for reduced motion). Drag to orbit, scroll to zoom, right-drag to pan.
+"Walk" switches to street level (WASD or arrow keys, drag to look). "Night"
+darkens the model and turns every tower's light on. Hover a plot to see its
+title and who built it.
 
 ## How a pull request is checked
 
@@ -74,7 +85,8 @@ It fetches the pull request's merge commit as data and:
    `main`, with the pull request title equal to the item id
    (`tools/desk-check/gate.mjs`);
 2. validates the plot: strict JSON, the schema, footprint and height bounds,
-   no URLs, a budget report in the job summary (`tools/desk-check/plot.mjs`).
+   a tower of at least 25 m with a light at 20 m or higher, no URLs, a budget
+   report in the job summary (`tools/desk-check/plot.mjs`).
 
 A green `desk-check` means accepted. A separate trusted service merges
 accepted pull requests; plot items also need the creator's approval of the
@@ -90,6 +102,7 @@ look.
 | `desk/project.json` | slots and protected paths |
 | `desk/items/` | work items, loaded into the desk |
 | `desk/plot.schema.json`, `docs/PLOT.md` | the plot format |
+| `docs/STYLE.md` | the look: palette and advice |
 | `tools/desk-check/` | the checks, with tests in `tools/desk-check/test/` |
 | `tools/registry/` | builds `plots/index.json` |
 

@@ -1,149 +1,38 @@
 {
   "id": "p001",
-  "title": "Brick house with a garden",
-  "author_note": "A small house, a path to the street and one tree. Example plot.",
+  "title": "Lantern tower",
+  "author_note": "Sandstone shaft with warm windows, a belfry with four amber lantern faces and a slate cone roof. Example plot.",
   "primitives": [
-    {
-      "shape": "box",
-      "size": [
-        24,
-        0.2,
-        24
-      ],
-      "position": [
-        0,
-        0,
-        0
-      ],
-      "color": "#5f8f3e",
-      "roughness": 1
-    },
-    {
-      "shape": "box",
-      "size": [
-        12,
-        7,
-        9
-      ],
-      "position": [
-        -2,
-        0.2,
-        -3
-      ],
-      "color": "#a0522d",
-      "roughness": 0.9
-    },
-    {
-      "shape": "prism",
-      "size": [
-        13,
-        4,
-        10
-      ],
-      "position": [
-        -2,
-        7.2,
-        -3
-      ],
-      "color": "#5a3a2a"
-    },
-    {
-      "shape": "box",
-      "size": [
-        1.2,
-        3,
-        1.2
-      ],
-      "position": [
-        1.5,
-        8,
-        -4
-      ],
-      "color": "#7a3b2e"
-    },
-    {
-      "shape": "box",
-      "size": [
-        1.6,
-        2.6,
-        0.2
-      ],
-      "position": [
-        -2,
-        0.2,
-        1.55
-      ],
-      "color": "#3b2a1a"
-    },
-    {
-      "shape": "box",
-      "size": [
-        1.8,
-        1.6,
-        0.15
-      ],
-      "position": [
-        -5.5,
-        3,
-        1.55
-      ],
-      "color": "#cfe8ff",
-      "emissive": "#333322"
-    },
-    {
-      "shape": "box",
-      "size": [
-        1.8,
-        1.6,
-        0.15
-      ],
-      "position": [
-        1.5,
-        3,
-        1.55
-      ],
-      "color": "#cfe8ff",
-      "emissive": "#333322"
-    },
-    {
-      "shape": "box",
-      "size": [
-        2,
-        0.05,
-        8
-      ],
-      "position": [
-        -2,
-        0.2,
-        6
-      ],
-      "color": "#c8b89a"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        0.4,
-        0.5,
-        3
-      ],
-      "position": [
-        8,
-        0.2,
-        7
-      ],
-      "color": "#6b4a2b"
-    },
-    {
-      "shape": "sphere",
-      "size": [
-        2.5
-      ],
-      "position": [
-        8,
-        2.8,
-        7
-      ],
-      "color": "#3f7d3a"
-    }
+    { "shape": "box", "size": [26, 0.2, 26], "position": [0, 0, 0], "color": "#cfc5b0", "roughness": 1 },
+    { "shape": "box", "size": [14, 1.2, 14], "position": [0, 0.2, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [12, 0.6, 12], "position": [0, 1.4, 0], "color": "#c9b48a", "roughness": 0.9 },
+    { "shape": "box", "size": [8, 30, 8], "position": [0, 2, 0], "color": "#c9b48a", "roughness": 0.9 },
+    { "shape": "box", "size": [2.2, 3.4, 0.2], "position": [0, 2, 4.1], "color": "#6b4a2f", "roughness": 0.9 },
+    { "shape": "box", "size": [2.4, 0.1, 6], "position": [0, 0.2, 10], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 9, 4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 9, -4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [4.1, 9, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [-4.1, 9, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 16, 4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 16, -4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [4.1, 16, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [-4.1, 16, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 23, 4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.4, 2.6, 0.2], "position": [0, 23, -4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [4.1, 23, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 2.6, 1.4], "position": [-4.1, 23, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [9, 0.8, 9], "position": [0, 32, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [10, 7, 10], "position": [0, 32.8, 0], "color": "#c9b48a", "roughness": 0.9 },
+    { "shape": "box", "size": [5, 4.4, 0.2], "position": [0, 34.1, 5.1], "color": "#2f4756", "emissive": "#ffb84d", "roughness": 0.3 },
+    { "shape": "box", "size": [5, 4.4, 0.2], "position": [0, 34.1, -5.1], "color": "#2f4756", "emissive": "#ffb84d", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 4.4, 5], "position": [5.1, 34.1, 0], "color": "#2f4756", "emissive": "#ffb84d", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 4.4, 5], "position": [-5.1, 34.1, 0], "color": "#2f4756", "emissive": "#ffb84d", "roughness": 0.3 },
+    { "shape": "box", "size": [10.8, 0.8, 10.8], "position": [0, 39.8, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "cone", "size": [6.4, 6], "position": [0, 40.6, 0], "color": "#4a4f57", "roughness": 0.8 },
+    { "shape": "sphere", "size": [0.4], "position": [0, 46.3, 0], "color": "#b08d3c", "roughness": 0.5 },
+    { "shape": "cylinder", "size": [0.3, 0.35, 3], "position": [-9.5, 0.2, 9.5], "color": "#6b4a2f", "roughness": 0.9 },
+    { "shape": "sphere", "size": [1.8], "position": [-9.5, 2.8, 9.5], "color": "#4f7240", "roughness": 1 },
+    { "shape": "cylinder", "size": [0.3, 0.35, 3], "position": [9.5, 0.2, 9.5], "color": "#6b4a2f", "roughness": 0.9 },
+    { "shape": "sphere", "size": [1.8], "position": [9.5, 2.8, 9.5], "color": "#4f7240", "roughness": 1 }
   ]
 }

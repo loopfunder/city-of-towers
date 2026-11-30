@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeWorld, registryEntries, plotCenter, plotId, prismPositions, PLOT_SIZE, PLOT_COUNT, gridBounds } from '../src/geometry.js';
+import { describeWorld, registryEntries, plotCenter, plotId, prismPositions, ghostFor, lanternFor, boxEdges, GHOST, PLOT_SIZE, PLOT_COUNT, gridBounds } from '../src/geometry.js';
 import { buildPlotsIndex, handleFrom } from '../tools/registry/build-plots-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,8 +55,65 @@ test('the example world builds the expected meshes inside their plots', () => {
   for (const plot of world.plots.filter((p) => p.meshes.length)) {
     for (const mesh of plot.meshes) assert.ok(insidePlot(mesh, plot.id), `${plot.id} mesh outside its plot`);
   }
+  assert.deepEqual(world.plots.filter((p) => p.meshes.length).map((p) => [p.id, p.title, p.meshes.length]), [
+    ['p001', 'Lantern tower', 31],
+    ['p002', 'Stepped tower', 33],
+    ['p003', 'Round tower with a roof garden', 30],
+  ]);
   const p002 = world.plots.find((p) => p.id === 'p002');
-  assert.equal(Math.max(...p002.meshes.map((m) => m.bounds.max[1])), 29.1);
+  assert.ok(Math.abs(Math.max(...p002.meshes.map((m) => m.bounds.max[1])) - 74) < 1e-9);
+});
+
+test('ghost towers: deterministic, in range, inside their plot, not all the same', () => {
+  const ghosts = [];
+  for (let n = 1; n <= PLOT_COUNT; n++) {
+    const id = plotId(n);
+    const g = ghostFor(id);
+    assert.deepEqual(ghostFor(id), g, `${id} is stable across calls`);
+    assert.ok(g.height >= GHOST.minHeight && g.height <= GHOST.maxHeight, `${id} height ${g.height}`);
+    assert.ok(g.width >= GHOST.minWidth && g.width <= GHOST.maxWidth, `${id} width ${g.width}`);
+    assert.ok(GHOST.minHeight === 26 && GHOST.maxHeight === 86 && GHOST.minWidth === 12 && GHOST.maxWidth === 20);
+    const c = plotCenter(id);
+    assert.ok(Math.abs(g.center.x - c.x) + g.width / 2 <= PLOT_SIZE / 2 && Math.abs(g.center.z - c.z) + g.width / 2 <= PLOT_SIZE / 2, `${id} inside its plot`);
+    ghosts.push(g);
+  }
+  assert.ok(new Set(ghosts.map((g) => g.height)).size > 10, 'heights vary');
+  assert.ok(new Set(ghosts.map((g) => g.width)).size > 3, 'widths vary');
+  assert.equal(ghostFor('p121'), null);
+  assert.equal(ghostFor('../p001'), null);
+  const edges = boxEdges(0, 0, 10, 30);
+  assert.equal(edges.length, 12 * 2 * 3);
+  for (let i = 0; i < edges.length; i += 3) assert.ok(Math.abs(edges[i]) === 5 && (edges[i + 1] === 0 || edges[i + 1] === 30) && Math.abs(edges[i + 2]) === 5);
+});
+
+test('the lantern of each example plot is its highest lit part', () => {
+  const { index } = buildPlotsIndex(examples);
+  const byId = Object.fromEntries(examples.map((e) => [e.file.slice(0, 4), JSON.parse(e.text)]));
+  const world = describeWorld(index, byId);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  const lantern = (id) => world.plots.find((p) => p.id === id).lantern;
+  const c1 = plotCenter('p001');
+  const c2 = plotCenter('p002');
+  const c3 = plotCenter('p003');
+  // p001: four amber belfry faces share the highest top, so the lantern is between them
+  assert.ok(near(lantern('p001').position, [c1.x, 38.5, c1.z]), JSON.stringify(lantern('p001')));
+  assert.equal(lantern('p001').color, '#ffb84d');
+  // p002: the light on the spire
+  assert.ok(near(lantern('p002').position, [c2.x, 74, c2.z]), JSON.stringify(lantern('p002')));
+  assert.equal(lantern('p002').color, '#ffb84d');
+  // p003: the pale beacon on the mast of the round tower
+  assert.ok(near(lantern('p003').position, [c3.x - 4.5, 36.5, c3.z - 4]), JSON.stringify(lantern('p003')));
+  assert.equal(lantern('p003').color, '#fff1c9');
+  for (const p of world.plots.filter((q) => !q.meshes.length)) assert.equal(p.lantern, null);
+});
+
+test('a plot with no lit part has no lantern', () => {
+  const plain = { id: 'p007', title: 'Dark', primitives: [{ shape: 'box', size: [4, 30, 4], position: [0, 0, 0], color: '#d8cdb8' }, { shape: 'box', size: [1, 1, 1], position: [0, 30, 0], color: '#d8cdb8', emissive: '#000000' }] };
+  const world = describeWorld({ plots: [{ id: 'p007', file: 'plots/p007.json' }] }, { p007: plain });
+  assert.equal(world.built, 1);
+  assert.equal(world.plots[6].lantern, null);
+  assert.equal(lanternFor([]), null);
+  assert.equal(lanternFor(null), null);
 });
 
 test('zero plots renders an empty grid', () => {

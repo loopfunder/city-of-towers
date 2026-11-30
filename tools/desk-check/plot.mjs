@@ -15,6 +15,8 @@ import { finish, safeText, summary, decodeUtf8 } from './lib/common.mjs';
 export const LIMITS = Object.freeze({
   half: 15, // footprint is 30 x 30 m, centred on the plot origin
   maxHeight: 100,
+  minTower: 25, // the highest point of every plot is at least this
+  minLight: 20, // at least one lit part has its top at least this high
   minPrimitives: 1,
   maxPrimitives: 64,
   maxBytes: 32768,
@@ -174,6 +176,10 @@ export function checkPlot(text, { expectedId } = {}) {
     max[2] = Math.max(max[2], z + ez);
     triangles += TRIANGLES[p.shape];
   }
+  // The two rules of the city: every plot carries a tower, every tower a light.
+  if (max[1] < LIMITS.minTower - EPS) errors.push(`every plot needs a tower: the highest point is ${Math.round(max[1] * 10) / 10} m, the minimum is ${LIMITS.minTower} m`);
+  const lit = prims.some((p) => p.emissive !== undefined && p.emissive.toLowerCase() !== '#000000' && p.position[1] + extents(p).h >= LIMITS.minLight - EPS);
+  if (!lit) errors.push(`every tower needs a light: add an emissive colour to a part whose top is ${LIMITS.minLight} m or higher`);
   return done({ primitives: prims.length, triangles, min: min.map(round), max: max.map(round), bytes: Buffer.byteLength(text, 'utf8') });
 }
 

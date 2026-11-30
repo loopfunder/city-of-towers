@@ -4,24 +4,24 @@
   "plots": [
     {
       "id": "p001",
-      "title": "Brick house with a garden",
+      "title": "Lantern tower",
       "author": "msanchezgrice",
       "file": "plots/p001.json",
-      "primitives": 10
+      "primitives": 31
     },
     {
       "id": "p002",
-      "title": "Water tower",
+      "title": "Stepped tower",
       "author": "msanchezgrice",
       "file": "plots/p002.json",
-      "primitives": 9
+      "primitives": 33
     },
     {
       "id": "p003",
-      "title": "Pocket park",
+      "title": "Round tower with a roof garden",
       "author": "msanchezgrice",
       "file": "plots/p003.json",
-      "primitives": 20
+      "primitives": 30
     }
   ]
 }

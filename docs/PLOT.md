@@ -3,7 +3,9 @@
 A plot is one JSON file, `plots/<id>.json`, where `<id>` is `p001` to `p120`.
 It is data, never code: a list of simple shapes ("primitives") that the
 viewer turns into 3D meshes. The machine-readable schema is
-`desk/plot.schema.json`; the checker is `tools/desk-check/plot.mjs`.
+`desk/plot.schema.json`; the checker is `tools/desk-check/plot.mjs`. How a
+plot should look (the palette and the advice the creator reviews against) is
+in `docs/STYLE.md`.
 
 ## Example
 
@@ -13,10 +15,10 @@ viewer turns into 3D meshes. The machine-readable schema is
   "title": "A clock tower",
   "author_note": "Sandstone shaft, four glowing clock faces.",
   "primitives": [
-    { "shape": "box", "size": [8, 0.5, 8], "position": [0, 0, 0], "color": "#b8a88a" },
-    { "shape": "box", "size": [6, 36, 6], "position": [0, 0.5, 0], "color": "#c2b280" },
-    { "shape": "box", "size": [2.4, 2.4, 0.2], "position": [0, 30, 3.05], "color": "#f4efe0", "emissive": "#5a5030" },
-    { "shape": "cone", "size": [4.5, 8], "position": [0, 36.5, 0], "color": "#5b4a3a", "roughness": 0.6 }
+    { "shape": "box", "size": [8, 0.5, 8], "position": [0, 0, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [6, 36, 6], "position": [0, 0.5, 0], "color": "#c9b48a", "roughness": 0.9 },
+    { "shape": "box", "size": [2.4, 2.4, 0.2], "position": [0, 30, 3.1], "color": "#efe9dc", "emissive": "#ffd89a" },
+    { "shape": "cone", "size": [4.5, 8], "position": [0, 36.5, 0], "color": "#4a4f57", "roughness": 0.8 }
   ]
 }
 ```
@@ -72,6 +74,10 @@ No other fields are allowed.
   their rotated corners.
 - Every primitive between the ground and 100 m: `y >= 0` and its top
   (`y + height`, or `y + 2 * radius` for a sphere) at most 100.
+- Every plot carries a tower: the highest top of any primitive is at least
+  25 m.
+- Every tower carries a light: at least one primitive with an `emissive`
+  colour other than `#000000` has its top at 20 m or higher.
 - Numbers must be finite. JSON has no NaN or Infinity, and overflowing numbers
   such as `1e999` are rejected.
 - Colours are exactly `#` plus 6 hex digits.

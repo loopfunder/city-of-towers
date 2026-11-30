@@ -142,6 +142,67 @@ export function registryEntries(index) {
   return out.sort((a, b) => plotNumber(a.id) - plotNumber(b.id));
 }
 
+const BLACK_RE = /^#0{6}$/;
+const LANTERN_TIE = 0.01; // metres: tops this close count as the same height
+
+// The lantern of a plot: the lit (emissive, not black) mesh with the highest
+// top. World coordinates; y is that top. When several lit meshes share the
+// highest top (four lit faces of one belfry), x and z are the middle of them
+// and the colour is the first one's. null when nothing on the plot is lit.
+export function lanternFor(meshes) {
+  const lit = (Array.isArray(meshes) ? meshes : []).filter((m) => m && typeof m.emissive === 'string' && HEX_RE.test(m.emissive) && !BLACK_RE.test(m.emissive));
+  if (!lit.length) return null;
+  const top = Math.max(...lit.map((m) => m.bounds.max[1]));
+  const tied = lit.filter((m) => top - m.bounds.max[1] <= LANTERN_TIE);
+  const x = tied.reduce((s, m) => s + m.position[0], 0) / tied.length;
+  const z = tied.reduce((s, m) => s + m.position[2], 0) / tied.length;
+  return { position: [x, top, z], color: tied[0].emissive.toLowerCase() };
+}
+
+// A deterministic 32-bit mix of an integer (a small integer hash).
+function mix32(n) {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+export const GHOST = Object.freeze({ minHeight: 26, maxHeight: 86, minWidth: 12, maxWidth: 20 });
+
+// The faint outline of the tower that could stand on an open plot: a box
+// centred on the plot, its size fixed by the plot number (same plot, same
+// ghost, every load). null for a bad id.
+export function ghostFor(id) {
+  const n = plotNumber(id);
+  if (n === null) return null;
+  const a = mix32(n);
+  const b = mix32(n + 7919);
+  const height = GHOST.minHeight + (a % (GHOST.maxHeight - GHOST.minHeight + 1));
+  const width = GHOST.minWidth + (b % (GHOST.maxWidth - GHOST.minWidth + 1));
+  return { center: plotCenter(id), width, height };
+}
+
+// The 12 edges of an upright box as 24 points (pairs) for a LineSegments.
+export function boxEdges(cx, cz, width, height) {
+  const h = width / 2;
+  const c = [
+    [cx - h, cz - h],
+    [cx + h, cz - h],
+    [cx + h, cz + h],
+    [cx - h, cz + h],
+  ];
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    const [x0, z0] = c[i];
+    const [x1, z1] = c[(i + 1) % 4];
+    out.push(x0, 0, z0, x1, 0, z1); // bottom
+    out.push(x0, height, z0, x1, height, z1); // top
+    out.push(x0, 0, z0, x0, height, z0); // upright
+  }
+  return out;
+}
+
 // Everything the renderer needs, given the registry and the loaded plot files.
 export function describeWorld(index, plotsById) {
   const entries = registryEntries(index);
@@ -149,12 +210,13 @@ export function describeWorld(index, plotsById) {
   for (const e of entries) {
     const plot = plotsById[e.id];
     if (!plot || plot.id !== e.id) continue;
-    built.set(e.id, { ...e, center: plotCenter(e.id), meshes: plotToMeshes(plot) });
+    const meshes = plotToMeshes(plot);
+    built.set(e.id, { ...e, center: plotCenter(e.id), meshes, lantern: lanternFor(meshes) });
   }
   const plots = [];
   for (let n = 1; n <= PLOT_COUNT; n++) {
     const id = plotId(n);
-    plots.push(built.get(id) ?? { id, title: null, author: null, center: plotCenter(id), meshes: [] });
+    plots.push(built.get(id) ?? { id, title: null, author: null, center: plotCenter(id), meshes: [], lantern: null });
   }
   return { plots, built: built.size, meshCount: plots.reduce((s, p) => s + p.meshes.length, 0), bounds: gridBounds() };
 }

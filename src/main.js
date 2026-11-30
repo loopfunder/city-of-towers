@@ -2,9 +2,13 @@
 // main), fetches each listed plot file from this same site, and builds meshes
 // from the pure descriptions in geometry.js. All text from plots is shown with
 // textContent, never as HTML.
+//
+// The look: an architect's studio model by day (a pale model on a pale table,
+// soft sun shadows, open plots as numbered lots with a faint ghost tower), and
+// at night the model goes dark and each tower's lantern lights up.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { describeWorld, registryEntries, plotCenter, prismPositions, PLOT_SIZE, gridBounds } from './geometry.js';
+import { describeWorld, registryEntries, plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds } from './geometry.js';
 
 const canvas = document.getElementById('world');
 const statusEl = document.getElementById('status');
@@ -13,60 +17,241 @@ const modeBtn = document.getElementById('mode');
 const dayBtn = document.getElementById('daynight');
 const helpEl = document.getElementById('help');
 
+const bounds = gridBounds();
+const GRID_W = bounds.maxX - bounds.minX;
+const GRID_D = bounds.maxZ - bounds.minZ;
+const GRID_L = Math.max(GRID_W, GRID_D); // the grid's longer side
+
+// Day and night ---------------------------------------------------------------
+// tint: multiplies the ground and table colours (linear), so the pale
+// textures go to deep ink at night without a second texture.
+// exposure: with the warm day lights alone, pale colours render about 1.5x
+// too dark (measured: street #dcd5c7 came out #b6a78a), so the day exposure
+// lifts lit surfaces back to their hex values. Exposure also scales emissive
+// light, so the day emissive is lower to keep windows reading as dark glass.
+const linear = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+const SKY = {
+  day: {
+    bg: 0xf3eee4,
+    hemiSky: 0xffffff, hemiGround: 0xd6d1c7, hemi: 0.9,
+    sun: 0xfffaf2, sunI: 2.4,
+    exposure: 1.5,
+    emissive: 0.15, // x exposure 1.5 = about 0.23 on screen
+    tint: linear(1, 1, 1),
+    ghost: 0x111111, ghostOpacity: 0.14,
+    halo: 0,
+  },
+  night: {
+    bg: 0x0e1016,
+    hemiSky: 0x8fa3c8, hemiGround: 0x14161c, hemi: 0.55,
+    sun: 0xb8c6e6, sunI: 0.18,
+    exposure: 1,
+    emissive: 2.2,
+    // Above 1 on purpose: NeutralToneMapping subtracts the darkest channel
+    // from very dark colours, which crushed a 0.3 tint to #01050f. This
+    // lands the streets near #15171c, pads and table a little lighter.
+    tint: linear(1.45, 1.27, 1.08),
+    ghost: 0xe09b2d, ghostOpacity: 0.22,
+    halo: 0.9,
+  },
+};
+const TABLE_COLOR = new THREE.Color('#ebe5d9');
+let night = false;
+
+// Renderer, scene, camera -------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 4000);
-const bounds = gridBounds();
-camera.position.set(0, 260, bounds.maxZ + 200);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.NoToneMapping;
+renderer.shadowMap.enabled = true;
+// r187 removed PCFSoftShadowMap (it warns and falls back); its PCFShadowMap
+// is the soft one, with shadow.radius as the blur.
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false; // the city is static: render the shadow map on demand
 
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY.day.bg);
+scene.fog = new THREE.Fog(SKY.day.bg, 1.2 * GRID_L, 4 * GRID_L);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 6000);
 const orbit = new OrbitControls(camera, canvas);
 orbit.enableDamping = true;
 orbit.maxPolarAngle = Math.PI * 0.49;
 orbit.minDistance = 10;
 orbit.maxDistance = 1200;
 
-// Lights and sky -----------------------------------------------------------
-const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.2);
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(-300, 500, 200);
-scene.add(hemi, sun);
-const SKY = {
-  day: { bg: 0x9ccbee, fog: 0x9ccbee, hemi: 1.2, sun: 2.2, emissive: 0.6 },
-  night: { bg: 0x0b1026, fog: 0x0b1026, hemi: 0.15, sun: 0.08, emissive: 2.2 },
-};
-scene.fog = new THREE.Fog(SKY.day.fog, 600, 2200);
-let night = false;
+// Lights ----------------------------------------------------------------------
+const hemi = new THREE.HemisphereLight(SKY.day.hemiSky, SKY.day.hemiGround, SKY.day.hemi);
+const sun = new THREE.DirectionalLight(SKY.day.sun, SKY.day.sunI);
+{
+  // From the south-west (x is east, z is south), 35 degrees above the horizon.
+  const elev = THREE.MathUtils.degToRad(35);
+  const dir = new THREE.Vector3(-Math.SQRT1_2 * Math.cos(elev), Math.sin(elev), Math.SQRT1_2 * Math.cos(elev));
+  sun.position.copy(dir.multiplyScalar(800));
+  sun.target.position.set(0, 0, 0);
+}
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0002;
+sun.shadow.normalBias = 0.12; // world units (m); a texel is about 0.15 m
+sun.shadow.radius = 3;
+fitShadowCamera();
+scene.add(hemi, sun, sun.target);
 
-// Ground: one canvas texture with streets, plot pads and plot numbers ------
+// Fit the sun's orthographic shadow camera to the grid (and the tallest
+// allowed tower) plus a margin, in the light's own view space.
+function fitShadowCamera() {
+  const cam = sun.shadow.camera;
+  cam.position.copy(sun.position);
+  cam.lookAt(sun.target.position);
+  cam.updateMatrixWorld(true);
+  const view = cam.matrixWorldInverse;
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const p = new THREE.Vector3();
+  for (const x of [bounds.minX, bounds.maxX]) {
+    for (const z of [bounds.minZ, bounds.maxZ]) {
+      for (const y of [0, 100]) {
+        p.set(x, y, z).applyMatrix4(view);
+        min.min(p);
+        max.max(p);
+      }
+    }
+  }
+  const m = 8;
+  cam.left = min.x - m;
+  cam.right = max.x + m;
+  cam.bottom = min.y - m;
+  cam.top = max.y + m;
+  cam.near = Math.max(1, -max.z - m);
+  cam.far = -min.z + m;
+  cam.updateProjectionMatrix();
+}
+
+// Camera framing: a low three-quarter "skyline" view. The camera stands on
+// the side of the city where the built plots are, so finished towers are in
+// the foreground and the outlined city recedes behind them. Refitted on
+// resize until the first input.
+const VIEW_ELEVATION = THREE.MathUtils.degToRad(15);
+const VIEW_TARGET_Y = 24;
+let viewAzimuth = Math.PI / 4; // from the south-east (x is east, z is south) until the world is known
+const viewFocus = new THREE.Vector3(0, VIEW_TARGET_Y, 0);
+let viewZoom = 0.8; // share of the whole-grid distance
+function aimAtBuilt(world) {
+  const built = world.plots.filter((p) => p.meshes.length);
+  if (!built.length) return;
+  let cx = 0;
+  let cz = 0;
+  for (const p of built) {
+    cx += p.center.x / built.length;
+    cz += p.center.z / built.length;
+  }
+  // Off-centre building: stand on that side, a little to one side of it, and
+  // look across it at the rest of the city.
+  const off = Math.hypot(cx, cz) / (GRID_L / 2);
+  if (off > 0.15) viewAzimuth = Math.atan2(cx, cz) - 0.5;
+  viewFocus.set(cx * 0.72, VIEW_TARGET_Y, cz * 0.72);
+  viewZoom = 0.8 - 0.3 * Math.min(1, off);
+}
+function fitCamera() {
+  const c = Math.cos(VIEW_ELEVATION);
+  const dir = new THREE.Vector3(Math.sin(viewAzimuth) * c, Math.sin(VIEW_ELEVATION), Math.cos(viewAzimuth) * c);
+  const f = dir.clone().negate();
+  const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
+  const u = new THREE.Vector3().crossVectors(r, f);
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.9;
+  const tanH = tanV * camera.aspect;
+  let dist = 0;
+  const p = new THREE.Vector3();
+  for (const x of [bounds.minX, bounds.maxX]) {
+    for (const z of [bounds.minZ, bounds.maxZ]) {
+      for (const y of [0, 60]) {
+        p.set(x, y - VIEW_TARGET_Y, z);
+        dist = Math.max(dist, Math.abs(p.dot(r)) / tanH - p.dot(f), Math.abs(p.dot(u)) / tanV - p.dot(f));
+      }
+    }
+  }
+  orbit.maxDistance = Math.max(1200, dist * 1.25);
+  const at = dist * viewZoom;
+  orbit.target.copy(viewFocus);
+  camera.position.copy(viewFocus).addScaledVector(dir, at);
+  camera.lookAt(orbit.target);
+  // Far from the city (a narrow, portrait window) push the fog back by as
+  // much, so the near half of the city is not washed out.
+  const push = Math.max(0, at - 1.5 * GRID_L);
+  scene.fog.near = 1.2 * GRID_L + push;
+  scene.fog.far = 4 * GRID_L + push;
+  orbit.update();
+}
+
+// Slow auto-rotate (one turn in about 4 minutes) until the first input.
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+let touched = false;
+orbit.autoRotate = !reducedMotion;
+orbit.autoRotateSpeed = 0.25; // 2 = 30 s per turn in OrbitControls, so 0.25 = 240 s
+function firstInput() {
+  if (touched) return;
+  touched = true;
+  orbit.autoRotate = false;
+  for (const [type, fn] of INPUTS) window.removeEventListener(type, fn, true);
+}
+const INPUTS = [['pointerdown', firstInput], ['wheel', firstInput], ['keydown', firstInput]];
+for (const [type, fn] of INPUTS) window.addEventListener(type, fn, { capture: true, passive: true });
+
+// Ground: one canvas texture with streets, plot pads and plot numbers --------
 function groundTexture(builtIds) {
   const scale = 4; // pixels per metre
-  const w = Math.round((bounds.maxX - bounds.minX) * scale);
-  const h = Math.round((bounds.maxZ - bounds.minZ) * scale);
+  const w = Math.round(GRID_W * scale);
+  const h = Math.round(GRID_D * scale);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
-  g.fillStyle = '#4b4f55';
+  g.fillStyle = '#dcd5c7';
   g.fillRect(0, 0, w, h);
-  g.font = `${8 * scale}px system-ui, sans-serif`;
+  g.font = `600 ${6 * scale}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (let n = 1; n <= 120; n++) {
+  g.lineWidth = 1;
+  const side = PLOT_SIZE * scale;
+  for (let n = 1; n <= PLOT_COUNT; n++) {
     const id = `p${String(n).padStart(3, '0')}`;
     const { x, z } = plotCenter(id);
-    const px = (x - PLOT_SIZE / 2 - bounds.minX) * scale;
-    const pz = (z - PLOT_SIZE / 2 - bounds.minZ) * scale;
-    g.fillStyle = builtIds.has(id) ? '#7c8a63' : '#9aa38c';
-    g.fillRect(px, pz, PLOT_SIZE * scale, PLOT_SIZE * scale);
-    if (!builtIds.has(id)) {
-      g.fillStyle = 'rgba(30,35,30,0.55)';
-      g.fillText(id, px + (PLOT_SIZE * scale) / 2, pz + (PLOT_SIZE * scale) / 2);
+    const px = Math.round((x - PLOT_SIZE / 2 - bounds.minX) * scale);
+    const pz = Math.round((z - PLOT_SIZE / 2 - bounds.minZ) * scale);
+    if (builtIds.has(id)) {
+      g.fillStyle = '#cfc8b8';
+      g.fillRect(px, pz, side, side);
+      continue;
     }
+    g.fillStyle = '#e9e3d6';
+    g.fillRect(px, pz, side, side);
+    g.strokeStyle = 'rgba(17,17,17,0.18)';
+    g.strokeRect(px + 0.5, pz + 0.5, side - 1, side - 1);
+    g.fillStyle = 'rgba(17,17,17,0.38)';
+    g.fillText(id, px + side / 2, pz + side / 2);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+// A soft round glow for the lantern halos (white; tinted per plot).
+function haloTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.18, 'rgba(255,255,255,0.6)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.16)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -91,7 +276,7 @@ function geometryFor({ type, args }) {
 
 const matCache = new Map();
 function materialFor(m) {
-  const key = `${m.color}|${m.emissive}|${m.roughness}`;
+  const key = `${m.color}|${m.emissive}|${m.roughness}|${m.geometry.type === 'prism'}`;
   if (matCache.has(key)) return matCache.get(key);
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(m.color),
@@ -107,6 +292,25 @@ function materialFor(m) {
 
 // Build the world ----------------------------------------------------------
 const pickables = []; // meshes and invisible plot pads, each tagged with its plot
+let groundMat = null;
+let tableMat = null;
+let ghostMat = null;
+const halos = [];
+const HALO_SIZE = 26; // metres across
+
+// A lantern is often inside its own belfry or lamp; pull each halo up to 7 m
+// toward the camera so the walls around the lantern do not hide it (towers
+// in front still do).
+const _toCamera = new THREE.Vector3();
+function placeHalos() {
+  if (!night) return;
+  for (const halo of halos) {
+    const at = halo.userData.lantern;
+    _toCamera.subVectors(camera.position, at);
+    const d = _toCamera.length();
+    halo.position.copy(at).addScaledVector(_toCamera, d > 1 ? Math.min(7, d / 2) / d : 0);
+  }
+}
 
 async function loadJson(path) {
   const res = await fetch(path, { cache: 'no-cache', credentials: 'same-origin' });
@@ -140,15 +344,26 @@ async function load() {
 
 function build(world) {
   const builtIds = new Set(world.plots.filter((p) => p.meshes.length).map((p) => p.id));
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ),
-    new THREE.MeshStandardMaterial({ map: groundTexture(builtIds), roughness: 1 }),
-  );
+
+  // The table: a large plane under and around the grid. Pushed back in depth
+  // so it never shows through the ground 5 cm above it.
+  tableMat = new THREE.MeshStandardMaterial({ color: TABLE_COLOR.clone(), roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), tableMat);
+  table.rotation.x = -Math.PI / 2;
+  table.position.y = -0.05;
+  table.receiveShadow = true;
+  scene.add(table);
+
+  groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(builtIds), roughness: 1, metalness: 0 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(GRID_W, GRID_D), groundMat);
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   scene.add(ground);
 
   const padGeo = new THREE.BoxGeometry(PLOT_SIZE, 0.2, PLOT_SIZE);
   const padMat = new THREE.MeshBasicMaterial({ visible: false });
+  const haloTex = haloTexture();
+  const ghostPoints = [];
   for (const plot of world.plots) {
     const info = { id: plot.id, title: plot.title, author: plot.author };
     const pad = new THREE.Mesh(padGeo, padMat);
@@ -160,12 +375,38 @@ function build(world) {
       const mesh = new THREE.Mesh(geometryFor(m.geometry), materialFor(m));
       mesh.position.set(...m.position);
       mesh.rotation.y = m.rotationY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.userData.plot = info;
       scene.add(mesh);
       pickables.push(mesh);
     }
+    if (!plot.meshes.length) {
+      const g = ghostFor(plot.id);
+      if (g) ghostPoints.push(...boxEdges(g.center.x, g.center.z, g.width, g.height));
+    } else if (plot.lantern) {
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: new THREE.Color(plot.lantern.color), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+      halo.position.set(...plot.lantern.position);
+      halo.userData.lantern = halo.position.clone();
+      halo.scale.set(HALO_SIZE, HALO_SIZE, 1);
+      halo.visible = false;
+      scene.add(halo);
+      halos.push(halo);
+    }
   }
-  statusEl.textContent = `${world.built} of 120 plots built`;
+
+  // Ghost towers on open plots: one LineSegments, one draw call, not pickable.
+  if (ghostPoints.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(ghostPoints, 3));
+    ghostMat = new THREE.LineBasicMaterial({ color: SKY.day.ghost, transparent: true, opacity: SKY.day.ghostOpacity, depthWrite: false });
+    scene.add(new THREE.LineSegments(geo, ghostMat));
+  }
+
+  statusEl.textContent = `${world.built} of ${PLOT_COUNT} plots built`;
+  applySky();
+  aimAtBuilt(world);
+  if (!touched && !walking) fitCamera();
 }
 
 // Hover label ---------------------------------------------------------------
@@ -206,13 +447,29 @@ function updateLabel() {
 // Day and night -------------------------------------------------------------
 function applySky() {
   const s = night ? SKY.night : SKY.day;
-  scene.background = new THREE.Color(s.bg);
-  scene.fog.color.set(s.fog);
+  scene.background.set(s.bg);
+  scene.fog.color.set(s.bg);
+  hemi.color.set(s.hemiSky);
+  hemi.groundColor.set(s.hemiGround);
   hemi.intensity = s.hemi;
-  sun.intensity = s.sun;
+  sun.color.set(s.sun);
+  sun.intensity = s.sunI;
+  renderer.toneMappingExposure = s.exposure;
   for (const mat of matCache.values()) mat.emissiveIntensity = s.emissive;
+  if (groundMat) groundMat.color.copy(s.tint);
+  if (tableMat) tableMat.color.copy(TABLE_COLOR).multiply(s.tint);
+  if (ghostMat) {
+    ghostMat.color.set(s.ghost);
+    ghostMat.opacity = s.ghostOpacity;
+  }
+  for (const halo of halos) {
+    halo.material.opacity = s.halo;
+    halo.visible = s.halo > 0;
+  }
+  document.body.classList.toggle('night', night);
   dayBtn.textContent = night ? 'Day' : 'Night';
   dayBtn.setAttribute('aria-pressed', String(night));
+  renderer.shadowMap.needsUpdate = true;
 }
 dayBtn.addEventListener('click', () => {
   night = !night;
@@ -273,6 +530,7 @@ function resize() {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (!touched && !walking) fitCamera();
   }
 }
 
@@ -283,13 +541,16 @@ function frame() {
   last = now;
   resize();
   if (walking) stepWalk(dt);
-  else orbit.update();
+  else orbit.update(dt);
   updateLabel();
+  placeHalos();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
 applySky();
+resize();
+fitCamera();
 load()
   .then(build)
   .catch((e) => {

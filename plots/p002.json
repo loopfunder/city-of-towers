@@ -1,132 +1,40 @@
 {
   "id": "p002",
-  "title": "Water tower",
-  "author_note": "Four legs, a steel tank and a red beacon that glows at night. Example plot.",
+  "title": "Stepped tower",
+  "author_note": "Limestone in three setbacks with warm glass strips, a lit amber band under the top step and a light on the spire. Example plot.",
   "primitives": [
-    {
-      "shape": "box",
-      "size": [
-        10,
-        0.3,
-        10
-      ],
-      "position": [
-        0,
-        0,
-        0
-      ],
-      "color": "#9a9a9a"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        0.4,
-        0.4,
-        18
-      ],
-      "position": [
-        3,
-        0.3,
-        3
-      ],
-      "color": "#555b66"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        0.4,
-        0.4,
-        18
-      ],
-      "position": [
-        3,
-        0.3,
-        -3
-      ],
-      "color": "#555b66"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        0.4,
-        0.4,
-        18
-      ],
-      "position": [
-        -3,
-        0.3,
-        3
-      ],
-      "color": "#555b66"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        0.4,
-        0.4,
-        18
-      ],
-      "position": [
-        -3,
-        0.3,
-        -3
-      ],
-      "color": "#555b66"
-    },
-    {
-      "shape": "cylinder",
-      "size": [
-        5,
-        5,
-        7
-      ],
-      "position": [
-        0,
-        18.3,
-        0
-      ],
-      "color": "#c0c8d0",
-      "roughness": 0.4
-    },
-    {
-      "shape": "cone",
-      "size": [
-        5.4,
-        3
-      ],
-      "position": [
-        0,
-        25.3,
-        0
-      ],
-      "color": "#6a7680"
-    },
-    {
-      "shape": "box",
-      "size": [
-        0.6,
-        18,
-        0.2
-      ],
-      "position": [
-        0,
-        0.3,
-        5.2
-      ],
-      "color": "#40454d"
-    },
-    {
-      "shape": "sphere",
-      "size": [
-        0.4
-      ],
-      "position": [
-        0,
-        28.3,
-        0
-      ],
-      "color": "#ff3b30",
-      "emissive": "#ff2010"
-    }
+    { "shape": "box", "size": [26, 0.2, 26], "position": [0, 0, 0], "color": "#b9b6ae", "roughness": 1 },
+    { "shape": "box", "size": [16, 20, 16], "position": [0, 0.2, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [3.2, 4, 0.2], "position": [0, 0.2, 8.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [5, 0.4, 2], "position": [0, 4.2, 9], "color": "#b9b6ae", "roughness": 0.9 },
+    { "shape": "box", "size": [1.2, 13, 0.2], "position": [-3.5, 5.5, 8.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 13, 0.2], "position": [-3.5, 5.5, -8.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 13, 1.2], "position": [8.1, 5.5, -3.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 13, 1.2], "position": [-8.1, 5.5, -3.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 13, 0.2], "position": [3.5, 5.5, 8.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 13, 0.2], "position": [3.5, 5.5, -8.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 13, 1.2], "position": [8.1, 5.5, 3.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 13, 1.2], "position": [-8.1, 5.5, 3.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [17, 0.6, 17], "position": [0, 20.2, 0], "color": "#b9b6ae", "roughness": 0.9 },
+    { "shape": "box", "size": [12, 21.6, 12], "position": [0, 20.8, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [1.2, 17.5, 0.2], "position": [-2.5, 23, 6.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 17.5, 0.2], "position": [-2.5, 23, -6.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 17.5, 1.2], "position": [6.1, 23, -2.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 17.5, 1.2], "position": [-6.1, 23, -2.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 17.5, 0.2], "position": [2.5, 23, 6.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 17.5, 0.2], "position": [2.5, 23, -6.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 17.5, 1.2], "position": [6.1, 23, 2.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 17.5, 1.2], "position": [-6.1, 23, 2.5], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [12.4, 0.8, 12.4], "position": [0, 42.4, 0], "color": "#b08d3c", "emissive": "#ffb84d", "roughness": 0.4 },
+    { "shape": "box", "size": [13, 0.8, 13], "position": [0, 43.2, 0], "color": "#b9b6ae", "roughness": 0.9 },
+    { "shape": "box", "size": [8, 18, 8], "position": [0, 44, 0], "color": "#d8cdb8", "roughness": 0.9 },
+    { "shape": "box", "size": [1.2, 14, 0.2], "position": [0, 46, 4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [1.2, 14, 0.2], "position": [0, 46, -4.1], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 14, 1.2], "position": [4.1, 46, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [0.2, 14, 1.2], "position": [-4.1, 46, 0], "color": "#2f4756", "emissive": "#ffd89a", "roughness": 0.3 },
+    { "shape": "box", "size": [9, 0.6, 9], "position": [0, 62, 0], "color": "#b9b6ae", "roughness": 0.9 },
+    { "shape": "box", "size": [5, 3, 5], "position": [0, 62.6, 0], "color": "#b9b6ae", "roughness": 0.9 },
+    { "shape": "cone", "size": [1, 8], "position": [0, 65.6, 0], "color": "#3a3d42", "roughness": 0.6 },
+    { "shape": "sphere", "size": [0.35], "position": [0, 73.3, 0], "color": "#fff1c9", "emissive": "#ffb84d", "roughness": 0.3 }
   ]
 }

@@ -17,11 +17,14 @@
 </head>
 <body>
   <canvas id="world" aria-label="The world: 120 plots on a street grid"></canvas>
-  <div class="bar">
-    <strong>City of Towers</strong>
-    <span id="status">Loading plots...</span>
-    <button id="mode" type="button" aria-pressed="false">Walk</button>
-    <button id="daynight" type="button" aria-pressed="false">Night</button>
+  <div class="panel">
+    <h1 class="title">City of Towers</h1>
+    <p class="motto">Every tower carries a light.</p>
+    <p class="status" id="status" aria-live="polite">Loading plots...</p>
+    <div class="buttons">
+      <button id="mode" type="button" aria-pressed="false">Walk</button>
+      <button id="daynight" type="button" aria-pressed="false">Night</button>
+    </div>
   </div>
   <div id="label" class="label" hidden></div>
   <p class="help" id="help">Drag to orbit, scroll to zoom, right-drag to pan. Hover a plot to see who built it.</p>

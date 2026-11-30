@@ -10,10 +10,13 @@ import { parseStrictJson } from '../lib/strict-json.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
+// A 30 m tower with a lit lantern on top: passes both rules of the city, so
+// each test below fails only for the reason it tests.
+const lamp = () => ({ shape: 'box', size: [2, 2, 2], position: [0, 30, 0], color: '#ffd89a', emissive: '#ffb84d' });
 const base = () => ({
   id: 'p004',
   title: 'Test tower',
-  primitives: [{ shape: 'box', size: [10, 20, 10], position: [0, 0, 0], color: '#aa8844' }],
+  primitives: [{ shape: 'box', size: [10, 30, 10], position: [0, 0, 0], color: '#aa8844' }, lamp()],
 });
 const check = (plot, id = 'p004') => checkPlot(typeof plot === 'string' ? plot : JSON.stringify(plot), { expectedId: id });
 const rejects = (plot, pattern, id) => {
@@ -38,8 +41,54 @@ test('a minimal plot is accepted with a budget report', () => {
   const r = check(base());
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.deepEqual(r.budget.min, [-5, 0, -5]);
-  assert.deepEqual(r.budget.max, [5, 20, 5]);
-  assert.equal(r.budget.primitives, 1);
+  assert.deepEqual(r.budget.max, [5, 32, 5]);
+  assert.equal(r.budget.primitives, 2);
+});
+
+test('every plot needs a tower: the highest point is at least 25 m', () => {
+  const low = base();
+  low.primitives = [
+    { shape: 'box', size: [10, 12, 10], position: [0, 0, 0], color: '#aa8844' },
+    { shape: 'box', size: [2, 9.25, 2], position: [0, 12, 0], color: '#ffd89a', emissive: '#ffb84d' },
+  ];
+  const r = rejects(low);
+  assert.ok(r.errors.includes('every plot needs a tower: the highest point is 21.3 m, the minimum is 25 m'), r.errors.join(' | '));
+  assert.ok(!r.errors.some((e) => e.includes('needs a light')), 'the light is at 21.25 m, high enough');
+  low.primitives[1].size[1] = 13; // top at exactly 25 m
+  assert.equal(check(low).ok, true);
+  const ball = base();
+  ball.primitives = [{ shape: 'sphere', size: [12.5], position: [0, 0, 0], color: '#aa8844', emissive: '#ffb84d' }];
+  assert.equal(check(ball).ok, true, 'a sphere reaches 2 x radius');
+});
+
+test('every tower needs a light: an emissive part whose top is 20 m or higher', () => {
+  const message = 'every tower needs a light: add an emissive colour to a part whose top is 20 m or higher';
+  const dark = base();
+  delete dark.primitives[1].emissive;
+  assert.ok(rejects(dark).errors.includes(message));
+  const black = base();
+  black.primitives[1].emissive = '#000000';
+  assert.ok(rejects(black).errors.includes(message));
+  const low = base();
+  low.primitives[1].position = [0, 17.9, 0]; // lit part's top at 19.9 m
+  const r = rejects(low);
+  assert.deepEqual(r.errors, [message]);
+  low.primitives[1].position = [0, 18, 0]; // top at exactly 20 m
+  assert.equal(check(low).ok, true);
+  const upper = base();
+  upper.primitives[1].emissive = '#FFB84D';
+  assert.equal(check(upper).ok, true, 'upper-case hex counts');
+});
+
+test('the JSON example in docs/PLOT.md passes the check', () => {
+  const doc = readFileSync(join(ROOT, 'docs', 'PLOT.md'), 'utf8');
+  const blocks = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.ok(blocks.length >= 1, 'docs/PLOT.md has a json example');
+  for (const text of blocks) {
+    const id = JSON.parse(text).id;
+    const r = checkPlot(text, { expectedId: id });
+    assert.equal(r.ok, true, r.errors.join('; '));
+  }
 });
 
 test('not JSON, trailing data and the wrong top-level type', () => {
@@ -74,6 +123,7 @@ test('primitive count limits', () => {
   rejects({ ...base(), primitives: [] }, /1\.\.64/);
   const many = base();
   many.primitives = Array.from({ length: 65 }, () => ({ shape: 'box', size: [1, 1, 1], position: [0, 0, 0], color: '#ffffff' }));
+  many.primitives[0] = lamp();
   rejects(many, /1\.\.64/);
   many.primitives.length = 64;
   assert.equal(check(many).ok, true);
