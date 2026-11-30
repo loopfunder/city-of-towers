@@ -13,6 +13,8 @@ const ID_RE = /^p(?:00[1-9]|0[1-9][0-9]|1[01][0-9]|120)$/;
 const FILE_RE = /^plots\/p[0-9]{3}\.json$/;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+// A builder without a GitHub account is listed as "~name".
+const AUTHOR_RE = /^~?[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
 export function plotNumber(id) {
   return typeof id === 'string' && ID_RE.test(id) ? Number(id.slice(1)) : null;
@@ -125,6 +127,13 @@ export function plotToMeshes(plot) {
   return plot.primitives.slice(0, 64).filter(saneprimitive).map((p) => primitiveToMesh(p, origin)).filter(Boolean);
 }
 
+// The second line of the hover label.
+export function authorLine(title, author) {
+  if (!title) return 'Anyone can build here.';
+  if (typeof author !== 'string' || author === 'unknown' || !AUTHOR_RE.test(author)) return 'author unknown';
+  return author.startsWith('~') ? `by ${author.slice(1)} (builder)` : `by @${author}`;
+}
+
 // Registry entries the viewer will fetch, in plot order, de-duplicated.
 export function registryEntries(index) {
   const seen = new Set();
@@ -136,7 +145,7 @@ export function registryEntries(index) {
       id: e.id,
       file: e.file,
       title: typeof e.title === 'string' ? e.title.slice(0, 60) : e.id,
-      author: typeof e.author === 'string' && HANDLE_RE.test(e.author) ? e.author : null,
+      author: typeof e.author === 'string' && AUTHOR_RE.test(e.author) ? e.author : null,
     });
   }
   return out.sort((a, b) => plotNumber(a.id) - plotNumber(b.id));

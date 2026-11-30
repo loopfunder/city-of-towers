@@ -8,7 +8,7 @@
 // at night the model goes dark and each tower's lantern lights up.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { describeWorld, registryEntries, plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds } from './geometry.js';
+import { describeWorld, registryEntries, plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from './geometry.js';
 
 const canvas = document.getElementById('world');
 const statusEl = document.getElementById('status');
@@ -441,7 +441,7 @@ function updateLabel() {
   strong.textContent = title ? `${id} · ${title}` : `${id} · open plot`;
   labelEl.append(strong);
   const line = document.createElement('span');
-  line.textContent = title ? (author && author !== 'unknown' ? `by @${author}` : 'author unknown') : 'Anyone can build here.';
+  line.textContent = authorLine(title, author);
   labelEl.append(line);
   labelEl.hidden = false;
 }

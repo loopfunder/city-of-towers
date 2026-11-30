@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeWorld, registryEntries, plotCenter, plotId, prismPositions, ghostFor, lanternFor, boxEdges, GHOST, PLOT_SIZE, PLOT_COUNT, gridBounds } from '../src/geometry.js';
-import { buildPlotsIndex, handleFrom } from '../tools/registry/build-plots-index.mjs';
+import { describeWorld, registryEntries, plotCenter, plotId, prismPositions, ghostFor, lanternFor, boxEdges, GHOST, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from '../src/geometry.js';
+import { buildPlotsIndex, handleFrom, authorFrom, parseLog } from '../tools/registry/build-plots-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const exampleFiles = readdirSync(join(ROOT, 'plots')).filter((f) => /^p[0-9]{3}\.json$/.test(f));
@@ -203,4 +203,67 @@ test('index.html: no build step, relative paths only, CSP hash matches the impor
   const main = readFileSync(join(ROOT, 'src', 'main.js'), 'utf8');
   assert.ok(!/https?:\/\//.test(main), 'the viewer fetches nothing from other sites');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(main), 'plot text is never inserted as HTML');
+});
+
+// Builders without a GitHub account: the desk's App opens the pull request and squash-merges it with
+// the message "Builder: ~name". Only that App's commits may name a builder.
+const DESK_BOT = '123456+loopfunder-desk[bot]@users.noreply.github.com';
+const squash = (name) => `p004 (#12)\n\nBuilder: ~${name}\n`;
+
+test('a plot added by the desk App with a Builder line is credited to ~name', () => {
+  assert.equal(authorFrom({ email: DESK_BOT, name: 'loopfunder-desk[bot]', message: squash('bob-builds') }), '~bob-builds');
+  assert.equal(authorFrom({ email: DESK_BOT, name: 'loopfunder-desk[bot]', message: 'p004 (#12)\r\n\r\nBuilder: ~bob\r\n' }), '~bob');
+  const { index } = buildPlotsIndex(examples.map((e) => ({ ...e, email: DESK_BOT, name: 'loopfunder-desk[bot]', message: squash('bob') })));
+  assert.ok(index.plots.every((p) => p.author === '~bob'));
+  assert.deepEqual(registryEntries(index).map((e) => e.author), ['~bob', '~bob', '~bob']);
+});
+
+test('a Builder line from anyone but the desk App is ignored (spoofing), and a malformed one is not trusted', () => {
+  // A GitHub contributor writing the line in their own commit keeps their own handle.
+  assert.equal(authorFrom({ email: '99+mallory@users.noreply.github.com', name: 'Mallory', message: squash('bob') }), 'mallory');
+  assert.equal(authorFrom({ email: 'someone@example.com', name: 'mallory', message: squash('bob') }), 'mallory');
+  // Lookalike App e-mails.
+  for (const email of ['loopfunder-desk[bot]@users.noreply.github.com', '12+loopfunder-desk-evil[bot]@users.noreply.github.com', '12+other[bot]@users.noreply.github.com', '12+loopfunder-desk[bot]@users.noreply.github.com.evil.test', `x${DESK_BOT}`]) {
+    assert.equal(authorFrom({ email, name: 'loopfunder-desk[bot]', message: squash('bob') }), null, email);
+  }
+  // The App without a valid Builder line: as before (no handle).
+  for (const message of ['p004 (#12)', 'Builder: bob', 'Builder: ~bob extra', ' Builder: ~bob', 'Builder: ~-bob', 'Builder: ~bo--b', `Builder: ~${'x'.repeat(40)}`, 'Builder: ~<script>']) {
+    assert.equal(authorFrom({ email: DESK_BOT, name: 'loopfunder-desk[bot]', message }), null, message);
+  }
+  assert.equal(authorFrom({ email: '99+octo-cat@users.noreply.github.com', name: 'Octo Cat' }), 'octo-cat');
+  const { index } = buildPlotsIndex(examples.map((e) => ({ ...e, email: '1+mallory@users.noreply.github.com', name: 'm', message: squash('bob') })));
+  assert.ok(index.plots.every((p) => p.author === 'mallory'));
+});
+
+test('the git log is read as e-mail, name and message, and the oldest adding commit wins', () => {
+  const out = `${DESK_BOT}\0loopfunder-desk[bot]\0p004 (#12)\n\nBuilder: ~bob\n\x1e\n99+alice@users.noreply.github.com\0Alice\0p004 first\n\x1e\n`;
+  assert.deepEqual(parseLog(out), { email: '99+alice@users.noreply.github.com', name: 'Alice', message: 'p004 first\n' });
+  assert.deepEqual(parseLog(`${DESK_BOT}\0loopfunder-desk[bot]\0p004 (#12)\n\nBuilder: ~bob\n\x1e\n`), { email: DESK_BOT, name: 'loopfunder-desk[bot]', message: 'p004 (#12)\n\nBuilder: ~bob\n' });
+  assert.deepEqual(parseLog(''), {});
+});
+
+test('the viewer accepts a ~name author and labels it as a builder; GitHub handles as before', () => {
+  const index = { plots: [
+    { id: 'p001', file: 'plots/p001.json', title: 'a', author: '~bob-builds' },
+    { id: 'p002', file: 'plots/p002.json', title: 'b', author: '~~bob' },
+    { id: 'p003', file: 'plots/p003.json', title: 'c', author: '~<b>' },
+    { id: 'p004', file: 'plots/p004.json', title: 'd', author: 'alice' },
+    { id: 'p005', file: 'plots/p005.json', title: 'e', author: 'bob~' },
+  ] };
+  assert.deepEqual(registryEntries(index).map((e) => e.author), ['~bob-builds', null, null, 'alice', null]);
+  assert.equal(authorLine('Tower', '~bob-builds'), 'by bob-builds (builder)');
+  assert.equal(authorLine('Tower', 'alice'), 'by @alice');
+  assert.equal(authorLine('Tower', 'unknown'), 'author unknown');
+  assert.equal(authorLine('Tower', null), 'author unknown');
+  assert.equal(authorLine(null, 'alice'), 'Anyone can build here.');
+  const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  assert.match(main, /line\.textContent = authorLine\(title, author\)/);
+});
+
+test('the README says no GitHub account is needed and lists the App bypass on the branch rule', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const part = readme.slice(readme.indexOf('## Take part'), readme.indexOf('## Look at it locally'));
+  assert.match(part, /No GitHub account is needed/);
+  const settings = readme.slice(readme.indexOf('## For the creator: repository settings'));
+  assert.match(settings, /blocks creating any other branch[^]*desk's GitHub App[^]*bypass/);
 });

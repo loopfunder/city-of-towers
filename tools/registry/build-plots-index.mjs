@@ -10,6 +10,11 @@
 // GitHub API that commit's author is the pull request author; the handle is
 // read from the noreply e-mail when present, otherwise the author name is used
 // if it looks like a handle.
+//
+// A builder without a GitHub account: the desk's GitHub App opens the pull request and squash-merges
+// it with the message "Builder: ~name". Only when the adding commit was authored by that App (its
+// noreply e-mail) and its message has that exact line is the author "~name". The same line in
+// anyone else's commit is ignored.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
@@ -19,6 +24,8 @@ import { checkPlot } from '../desk-check/plot.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HANDLE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 const NOREPLY_RE = /^(?:[0-9]+\+)?([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})@users\.noreply\.github\.com$/i;
+const DESK_APP_RE = /^\d+\+loopfunder-desk\[bot\]@users\.noreply\.github\.com$/;
+const BUILDER_LINE_RE = /^Builder: ~([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})$/;
 
 export function handleFrom({ email, name }) {
   const m = NOREPLY_RE.exec(email ?? '');
@@ -27,7 +34,27 @@ export function handleFrom({ email, name }) {
   return null;
 }
 
-// entries: [{ file: 'p001.json', text, email, name }] -> { index, skipped }
+export function authorFrom({ email, name, message }) {
+  if (DESK_APP_RE.test(email ?? '')) {
+    for (const line of String(message ?? '').split(/\r?\n/)) {
+      const m = BUILDER_LINE_RE.exec(line);
+      if (m) return `~${m[1].toLowerCase()}`;
+    }
+  }
+  return handleFrom({ email, name });
+}
+
+// git log output, one record per adding commit ("e-mail NUL name NUL message RS"), newest first.
+// The oldest commit that added the file is the last record.
+export function parseLog(out) {
+  const records = String(out).split('\x1e').map((r) => r.replace(/^\n/, '')).filter((r) => r.trim());
+  const last = records[records.length - 1];
+  if (!last) return {};
+  const [email, name, message] = last.split('\0');
+  return { email, name, message };
+}
+
+// entries: [{ file: 'p001.json', text, email, name, message }] -> { index, skipped }
 export function buildPlotsIndex(entries) {
   const plots = [];
   const skipped = [];
@@ -39,7 +66,7 @@ export function buildPlotsIndex(entries) {
       continue;
     }
     const plot = JSON.parse(e.text);
-    plots.push({ id, title: plot.title, author: handleFrom(e) ?? 'unknown', file: `plots/${e.file}`, primitives: plot.primitives.length });
+    plots.push({ id, title: plot.title, author: authorFrom(e) ?? 'unknown', file: `plots/${e.file}`, primitives: plot.primitives.length });
   }
   return { index: { version: 1, generated_by: 'tools/registry/build-plots-index.mjs', plots }, skipped };
 }
@@ -50,15 +77,7 @@ export function serialize(index) {
 
 function addedBy(file) {
   try {
-    const out = execFileSync('git', ['log', '--diff-filter=A', '--format=%ae%x00%an', '--', `plots/${file}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim()
-      .split('\n')
-      .filter(Boolean);
-    const last = out[out.length - 1]; // the oldest commit that added it
-    if (!last) return {};
-    const [email, name] = last.split('\0');
-    return { email, name };
+    return parseLog(execFileSync('git', ['log', '--diff-filter=A', '--format=%ae%x00%an%x00%B%x1e', '--', `plots/${file}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString());
   } catch {
     return {};
   }
