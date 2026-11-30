@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+# CI scratch space; never committed
+scratch/
+base/
+pr.git/
+_site/
+.env
+.env.*
+# local agent tooling
+.claude/

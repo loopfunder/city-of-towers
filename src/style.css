@@ -1,0 +1,8 @@
+html, body { margin: 0; height: 100%; background: #9ccbee; font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; color: #1d232b; }
+#world { display: block; width: 100vw; height: 100vh; touch-action: none; }
+.bar { position: fixed; top: 12px; left: 12px; display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.bar button { font: inherit; padding: 4px 10px; border: 1px solid #8a94a3; border-radius: 6px; background: #fff; cursor: pointer; }
+.bar button[aria-pressed="true"] { background: #1d232b; color: #fff; }
+.label { position: fixed; pointer-events: none; display: flex; flex-direction: column; max-width: 280px; padding: 6px 10px; background: rgba(20, 24, 30, 0.88); color: #fff; border-radius: 6px; }
+.label span { opacity: 0.8; }
+.help { position: fixed; bottom: 8px; left: 12px; margin: 0; padding: 4px 8px; background: rgba(255, 255, 255, 0.8); border-radius: 6px; }

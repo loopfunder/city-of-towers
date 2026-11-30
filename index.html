@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Qvtpj9dqbDfT3CyUqh/xkOt4IWsXO+QZHOTOi7vn2Mo='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>City of Towers</title>
+  <link rel="stylesheet" href="src/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="world" aria-label="The world: 120 plots on a street grid"></canvas>
+  <div class="bar">
+    <strong>City of Towers</strong>
+    <span id="status">Loading plots...</span>
+    <button id="mode" type="button" aria-pressed="false">Walk</button>
+    <button id="daynight" type="button" aria-pressed="false">Night</button>
+  </div>
+  <div id="label" class="label" hidden></div>
+  <p class="help" id="help">Drag to orbit, scroll to zoom, right-drag to pan. Hover a plot to see who built it.</p>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plot.schema.json",
+  "title": "Plot",
+  "description": "One plot of the world: plots/<id>.json. Declarative data only. The checker (tools/desk-check/plot.mjs) enforces this schema plus the rules JSON Schema cannot express: every primitive inside the 30 x 30 m footprint after rotation, its top at or below 100 m, no duplicate keys, nesting depth at most 4, no URLs anywhere in the file, id equal to the file name, file at most 32768 bytes. See docs/PLOT.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "primitives"],
+  "properties": {
+    "id": {
+      "description": "The plot id, equal to the file name without .json.",
+      "type": "string",
+      "pattern": "^p(?:00[1-9]|0[1-9][0-9]|1[01][0-9]|120)$"
+    },
+    "title": {
+      "description": "Shown when someone hovers over the plot. No URLs, no control or bidi characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "author_note": {
+      "description": "Optional short note. No URLs.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "primitives": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/primitive" }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "length": { "type": "number", "minimum": 0.05, "maximum": 100 },
+    "primitive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape", "size", "position", "color"],
+      "properties": {
+        "shape": { "enum": ["box", "cylinder", "cone", "sphere", "prism"] },
+        "size": {
+          "description": "box and prism: [width, height, depth]; cylinder: [radius_top, radius_bottom, height]; cone: [radius, height]; sphere: [radius]. Metres.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/length" }
+        },
+        "position": {
+          "description": "[x, y, z] of the centre of the primitive's bottom, in metres from the plot centre. x and z in -15..15, y in 0..100.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "prefixItems": [
+            { "type": "number", "minimum": -15, "maximum": 15 },
+            { "type": "number", "minimum": 0, "maximum": 100 },
+            { "type": "number", "minimum": -15, "maximum": 15 }
+          ]
+        },
+        "rotation_y": { "description": "Degrees around the vertical axis.", "type": "number", "minimum": -360, "maximum": 360 },
+        "color": { "$ref": "#/$defs/hex" },
+        "emissive": { "$ref": "#/$defs/hex" },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "allOf": [
+        { "if": { "properties": { "shape": { "enum": ["box", "prism", "cylinder"] } } }, "then": { "properties": { "size": { "minItems": 3, "maxItems": 3 } } } },
+        { "if": { "properties": { "shape": { "const": "cone" } } }, "then": { "properties": { "size": { "minItems": 2, "maxItems": 2 } } } },
+        { "if": { "properties": { "shape": { "const": "sphere" } } }, "then": { "properties": { "size": { "minItems": 1, "maxItems": 1 } } } }
+      ]
+    }
+  }
+}

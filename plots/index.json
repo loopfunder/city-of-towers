@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "generated_by": "tools/registry/build-plots-index.mjs",
+  "plots": [
+    {
+      "id": "p001",
+      "title": "Brick house with a garden",
+      "author": "msanchezgrice",
+      "file": "plots/p001.json",
+      "primitives": 10
+    },
+    {
+      "id": "p002",
+      "title": "Water tower",
+      "author": "msanchezgrice",
+      "file": "plots/p002.json",
+      "primitives": 9
+    },
+    {
+      "id": "p003",
+      "title": "Pocket park",
+      "author": "msanchezgrice",
+      "file": "plots/p003.json",
+      "primitives": 20
+    }
+  ]
+}

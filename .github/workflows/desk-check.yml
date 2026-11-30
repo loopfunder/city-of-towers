@@ -1,0 +1,88 @@
+# desk-check: the untrusted check for pull requests from strangers.
+#
+# Threat model: the pull request author controls the file name, the file
+# contents, the file mode and the title. So:
+#   - trigger is pull_request (never pull_request_target): read-only token, no secrets;
+#   - all code that runs is checked out from the BASE commit into base/;
+#   - the pull request's merge commit is fetched into a bare repository and
+#     read with git plumbing as data; it is never checked out or executed;
+#   - attacker-controlled values reach scripts only through env:, never ${{ }}
+#     inside run:;
+#   - the last step fails unless the plot check wrote an accepted verdict, so
+#     a green desk-check means accepted.
+name: desk-check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desk-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  desk-check:
+    name: desk-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Refuse pull requests that do not target the default branch
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "REJECTED: pull requests must target the default branch"
+            exit 1
+          fi
+
+      - name: Check out the base commit (trusted code only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch the pull request merge commit as data
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          case "$PR_NUMBER" in (''|*[!0-9]*) echo "REJECTED: bad pull request number"; exit 1;; esac
+          mkdir -p "$RUNNER_TEMP/scratch"
+          git init -q --bare "$RUNNER_TEMP/pr.git"
+          if ! git -C "$RUNNER_TEMP/pr.git" fetch -q --no-tags --depth=2 "$REPO_URL" "+refs/pull/$PR_NUMBER/merge:refs/heads/main"; then
+            echo "REJECTED: GitHub has no merge commit for this pull request (merge conflict?)"
+            exit 1
+          fi
+          git -C "$RUNNER_TEMP/pr.git" symbolic-ref HEAD refs/heads/main
+          git -C "$RUNNER_TEMP/pr.git" diff --name-status -z --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/scratch/name-status.z"
+
+      - name: Gate (exactly one new file, in a slot) and extract it as data
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          node base/tools/desk-check/gate.mjs \
+            --repo "$RUNNER_TEMP/pr.git" \
+            --name-status "$RUNNER_TEMP/scratch/name-status.z" \
+            --project base/desk/project.json \
+            --out "$RUNNER_TEMP/scratch"
+
+      - name: Check the plot (parse, schema, bounds, budget; no rendering)
+        run: |
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --out "$RUNNER_TEMP/scratch"
+
+      - name: Verdict
+        if: always()
+        run: node base/tools/desk-check/final.mjs --out "$RUNNER_TEMP/scratch" --stage plot

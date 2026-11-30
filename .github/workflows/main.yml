@@ -1,0 +1,82 @@
+# main: runs on every push to main (that is, after a merge). It is the only
+# writer of the generated registry plots/index.json, then deploys the static
+# site to GitHub Pages. Everything it runs is code already on main; plot files
+# are read as data.
+name: main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main
+  cancel-in-progress: false
+
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Regenerate plots/index.json
+        run: node tools/registry/build-plots-index.mjs
+
+      - name: Commit the registry if it changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- plots/index.json; then
+            echo "plots/index.json unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plots/index.json
+          git commit -m "Regenerate plots/index.json"
+          git push origin HEAD:main
+
+  deploy:
+    needs: registry
+    # GitHub Pages is not available to a private repository on the free plan.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Assemble the static site
+        run: |
+          set -euo pipefail
+          mkdir _site
+          cp -R index.html src vendor plots LICENSE LICENSE-PLOTS NOTICE _site/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

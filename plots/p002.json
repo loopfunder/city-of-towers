@@ -1,0 +1,132 @@
+{
+  "id": "p002",
+  "title": "Water tower",
+  "author_note": "Four legs, a steel tank and a red beacon that glows at night. Example plot.",
+  "primitives": [
+    {
+      "shape": "box",
+      "size": [
+        10,
+        0.3,
+        10
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "color": "#9a9a9a"
+    },
+    {
+      "shape": "cylinder",
+      "size": [
+        0.4,
+        0.4,
+        18
+      ],
+      "position": [
+        3,
+        0.3,
+        3
+      ],
+      "color": "#555b66"
+    },
+    {
+      "shape": "cylinder",
+      "size": [
+        0.4,
+        0.4,
+        18
+      ],
+      "position": [
+        3,
+        0.3,
+        -3
+      ],
+      "color": "#555b66"
+    },
+    {
+      "shape": "cylinder",
+      "size": [
+        0.4,
+        0.4,
+        18
+      ],
+      "position": [
+        -3,
+        0.3,
+        3
+      ],
+      "color": "#555b66"
+    },
+    {
+      "shape": "cylinder",
+      "size": [
+        0.4,
+        0.4,
+        18
+      ],
+      "position": [
+        -3,
+        0.3,
+        -3
+      ],
+      "color": "#555b66"
+    },
+    {
+      "shape": "cylinder",
+      "size": [
+        5,
+        5,
+        7
+      ],
+      "position": [
+        0,
+        18.3,
+        0
+      ],
+      "color": "#c0c8d0",
+      "roughness": 0.4
+    },
+    {
+      "shape": "cone",
+      "size": [
+        5.4,
+        3
+      ],
+      "position": [
+        0,
+        25.3,
+        0
+      ],
+      "color": "#6a7680"
+    },
+    {
+      "shape": "box",
+      "size": [
+        0.6,
+        18,
+        0.2
+      ],
+      "position": [
+        0,
+        0.3,
+        5.2
+      ],
+      "color": "#40454d"
+    },
+    {
+      "shape": "sphere",
+      "size": [
+        0.4
+      ],
+      "position": [
+        0,
+        28.3,
+        0
+      ],
+      "color": "#ff3b30",
+      "emissive": "#ff2010"
+    }
+  ]
+}
