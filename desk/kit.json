@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "catalog": "plots",
+  "index": "plots/index.json",
+  "checker": "plot.mjs",
+  "stage": "plot",
+  "registry": "build-plots-index.mjs",
+  "seedIds": [
+    "p001",
+    "p002",
+    "p003"
+  ],
+  "specs": false,
+  "pages": [
+    "index.html",
+    "src",
+    "vendor",
+    "plots",
+    "LICENSE",
+    "LICENSE-PLOTS",
+    "NOTICE"
+  ]
+}

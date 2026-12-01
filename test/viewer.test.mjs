@@ -209,7 +209,7 @@ test('index.html: no build step, relative paths only, CSP hash matches the impor
 
 // Builders without a GitHub account: the desk's App opens the pull request and squash-merges it with
 // the message "Builder: ~name". Only that App's commits may name a builder.
-const DESK_BOT = '123456+loopfunder-desk[bot]@users.noreply.github.com';
+const DESK_BOT = '363262555+loopfunder-desk[bot]@users.noreply.github.com';
 const squash = (name) => `p004 (#12)\n\nBuilder: ~${name}\n`;
 
 test('a plot added by the desk App with a Builder line is credited to ~name', () => {
