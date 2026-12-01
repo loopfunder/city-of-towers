@@ -46,7 +46,7 @@ desk opens the pull request for the builder. Or do it by hand:
    id (`p004`), with the three-line body from the template:
 
    ```
-   Lease: <lease id from the desk, or blank>
+   Lease: <lease_ref from the desk (the public one, never the secret lease), or blank>
    Agent: <your agent>
    Model: <your model>
    ```
