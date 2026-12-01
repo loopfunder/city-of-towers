@@ -8,6 +8,7 @@
 // at night the model goes dark and each tower's lantern lights up.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { label as stateLabel } from './live.js';
 import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from './geometry.js';
 
 const canvas = document.getElementById('world');
@@ -56,8 +57,8 @@ const SKY = {
 const TABLE_COLOR = new THREE.Color('#ebe5d9');
 let night = false;
 let dirty = true;
-let onPick;
-const orbitHelp = 'Drag to orbit or select a tower. Focus the model and use arrow keys to rotate.';
+let onPick, onPoint;
+const orbitHelp = 'Drag to orbit. Select a tower or a plot marker to inspect it. Use arrow keys on the model to rotate.';
 
 
 // Renderer, scene, camera -------------------------------------------------------
@@ -77,7 +78,7 @@ scene.fog = new THREE.Fog(SKY.day.bg, 1.2 * GRID_L, 4 * GRID_L);
 
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 6000);
 const orbit = new OrbitControls(camera, canvas);
-orbit.enableDamping = true;
+orbit.enableDamping = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 orbit.maxPolarAngle = Math.PI * 0.49;
 orbit.minDistance = 10;
 orbit.maxDistance = 1200;
@@ -188,10 +189,10 @@ function fitCamera() {
 
 // Slow auto-rotate (one turn in about 4 minutes) until the first input.
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let touched = false;
+let touched = false, replaying = false;
 let towerFramed = false;
 orbit.autoRotate = !reducedMotion.matches;
-reducedMotion.addEventListener('change', () => { orbit.autoRotate = !touched && !reducedMotion.matches; });
+reducedMotion.addEventListener('change', () => { orbit.autoRotate = !replaying && !touched && !reducedMotion.matches; orbit.enableDamping = !reducedMotion.matches; dirty = true; });
 orbit.addEventListener('change', () => { dirty = true; });
 orbit.autoRotateSpeed = 0.25; // 2 = 30 s per turn in OrbitControls, so 0.25 = 240 s
 function firstInput() {
@@ -288,7 +289,7 @@ function materialFor(m) {
     roughness: m.roughness,
     metalness: 0,
     emissive: new THREE.Color(m.emissive ?? '#000000'),
-    emissiveIntensity: SKY.day.emissive,
+    emissiveIntensity: (night ? SKY.night : SKY.day).emissive,
     flatShading: m.geometry.type === 'prism',
   });
   matCache.set(key, mat);
@@ -296,7 +297,7 @@ function materialFor(m) {
 }
 
 // Build the world ----------------------------------------------------------
-const pickables = []; // meshes and invisible plot pads, each tagged with its plot
+let pickables = []; // meshes and invisible plot pads, each tagged with its plot
 let groundMat = null;
 let tableMat = null;
 let ghostMat = null;
@@ -317,8 +318,12 @@ function placeHalos() {
   }
 }
 
+const lots = new Map();
+const lanternTexture = haloTexture();
+const projected = new THREE.Vector3();
+let visitors = [];
+let visiblePieces = [], markerSignature;
 function build(world) {
-  const builtIds = new Set(world.plots.filter((p) => p.meshes.length).map((p) => p.id));
 
   // The table: a large plane under and around the grid. Pushed back in depth
   // so it never shows through the ground 5 cm above it.
@@ -329,7 +334,7 @@ function build(world) {
   table.receiveShadow = true;
   scene.add(table);
 
-  groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(builtIds), roughness: 1, metalness: 0 });
+  groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(new Set()), roughness: 1, metalness: 0 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(GRID_W, GRID_D), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -337,55 +342,224 @@ function build(world) {
 
   const padGeo = new THREE.BoxGeometry(PLOT_SIZE, 0.2, PLOT_SIZE);
   const padMat = new THREE.MeshBasicMaterial({ visible: false });
-  const haloTex = haloTexture();
-  const ghostPoints = [];
+  ghostMat = new THREE.LineBasicMaterial({color: SKY.day.ghost, transparent:true, opacity: SKY.day.ghostOpacity, depthWrite:false});
   for (const plot of world.plots) {
-    const info = { id: plot.id, title: plot.title, author: plot.author };
     const pad = new THREE.Mesh(padGeo, padMat);
     pad.position.set(plot.center.x, 0.1, plot.center.z);
-    pad.userData.plot = info;
     scene.add(pad);
-    pickables.push(pad);
-    for (const m of plot.meshes) {
-      const mesh = new THREE.Mesh(geometryFor(m.geometry), materialFor(m));
-      mesh.position.set(...m.position);
-      mesh.rotation.y = m.rotationY;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.userData.plot = info;
-      scene.add(mesh);
-      pickables.push(mesh);
-    }
-    if (!plot.meshes.length) {
-      const g = ghostFor(plot.id);
-      if (g) ghostPoints.push(...boxEdges(g.center.x, g.center.z, g.width, g.height));
-    } else if (plot.lantern) {
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: new THREE.Color(plot.lantern.color), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
-      halo.position.set(...plot.lantern.position);
-      halo.userData.lantern = halo.position.clone();
-      halo.scale.set(HALO_SIZE, HALO_SIZE, 1);
-      halo.visible = false;
-      scene.add(halo);
-      halos.push(halo);
-    }
+    const g = ghostFor(plot.id);
+    const wire = new THREE.BufferGeometry();
+    wire.setAttribute('position', new THREE.Float32BufferAttribute(boxEdges(0, 0, g.width, g.height), 3));
+    const ghost = new THREE.LineSegments(wire, ghostMat);
+    ghost.position.set(plot.center.x, 0, plot.center.z);
+    scene.add(ghost);
+    lots.set(plot.id, {pad, ghost, plot, art:null, group:null, halo:null, pin:null, mark:null});
   }
-
-  // Ghost towers on open plots: one LineSegments, one draw call, not pickable.
-  if (ghostPoints.length) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(ghostPoints, 3));
-    ghostMat = new THREE.LineBasicMaterial({ color: SKY.day.ghost, transparent: true, opacity: SKY.day.ghostOpacity, depthWrite: false });
-    scene.add(new THREE.LineSegments(geo, ghostMat));
-  }
-
   applySky();
   aimAtBuilt(world);
   if (!walking) fitCamera();
 }
 
+// The pads stay in world space while their occupants and work markers change.
+function install(lot, plot) {
+  if (lot.art === plot) return;
+  if (lot.group) scene.remove(lot.group);
+  if (lot.halo) {
+    scene.remove(lot.halo);
+    halos.splice(halos.indexOf(lot.halo), 1);
+    lot.halo.material.dispose();
+  }
+  lot.art = plot;
+  lot.group = lot.halo = null;
+  if (!plot) return;
+  lot.group = new THREE.Group();
+  for (const m of plot.meshes) {
+    const mesh = new THREE.Mesh(geometryFor(m.geometry), materialFor(m));
+    mesh.position.set(...m.position);
+    mesh.rotation.y = m.rotationY;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.plot = plot;
+    lot.group.add(mesh);
+  }
+  scene.add(lot.group);
+  if (plot.lantern) {
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:lanternTexture,
+      color:plot.lantern.color, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:night ? SKY.night.halo : 0}));
+    halo.position.set(...plot.lantern.position);
+    halo.userData.lantern = halo.position.clone();
+    halo.scale.set(HALO_SIZE, HALO_SIZE, 1);
+    halo.visible = night;
+    scene.add(halo);
+    halos.push(halo);
+    lot.halo = halo;
+  }
+}
+
+function workMarker(lot, kind) {
+  if (lot.kind === kind) return;
+  lot.kind = kind;
+  if (lot.mark) {
+    scene.remove(lot.mark);
+    lot.mark.geometry.dispose();
+    lot.mark.material.dispose();
+    lot.mark = null;
+  }
+  if (!kind) return;
+  const scaffold = kind === 'claimed';
+  const height = scaffold ? 24 : kind === 'historical' ? 29 : 3;
+  const points = boxEdges(0, 0, 26, height);
+  if (scaffold) points.push(-13,0,13,13,height,13,13,0,13,-13,height,13);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  const color = scaffold ? 0xb86e21 : kind === 'arrived' ? 0xe39a29 : 0x875499;
+  lot.mark = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color, transparent:true}));
+  lot.mark.position.copy(lot.pad.position);
+  scene.add(lot.mark);
+}
+
+function updateWorld(pieces, slots, rows, arrivals = [], credits = new Map()) {
+  const signature = JSON.stringify([[...slots].map(([id,slot]) => [id,slot.title]),
+    [...rows].map(([id,row]) => [id,row?.state,row?.handle])]);
+  if (!arrivals.length && signature === markerSignature && pieces.length === visiblePieces.length &&
+      pieces.every((plot,i) => visiblePieces[i] === plot)) return;
+  visiblePieces = pieces;
+  markerSignature = signature;
+  const built = new Map(pieces.map(p => [p.id, p]));
+  pickables = [];
+  for (const [id, lot] of lots) {
+    const plot = built.get(id) || null, slot = slots.get(id), row = rows.get(id);
+    install(lot, plot);
+    lot.ghost.visible = !plot;
+    lot.pad.userData.plot = plot || {id, title:slot?.title, status:row ? stateLabel(row) : slot ? 'Open plot' : 'Uncommissioned plot'};
+    if (plot || slot || row) pickables.push(lot.pad);
+    if (lot.group) pickables.push(...lot.group.children);
+    if (plot && arrivals.includes(id)) {
+      if (!reducedMotion.matches) lot.arrival = performance.now();
+      const by = credits.get(id) || (plot.author !== 'unknown' && plot.author);
+      lot.caption ??= document.createElement('span');
+      lot.caption.className = 'arrival-caption';
+      lot.caption.textContent = by ? 'Placed by ' + by : 'Tower placed';
+      document.getElementById('plot-markers').append(lot.caption);
+      lot.captionUntil = performance.now() + 2400;
+    }
+    if (!plot && lot.caption) { lot.caption.remove(); lot.caption = null; }
+    if (!plot) lot.arrival = undefined;
+    workMarker(lot, row?.state || (lot.arrival !== undefined ? 'arrived' : null));
+    if (slot) {
+      if (!lot.pin) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'plot-pin';
+        button.dataset.plot = id;
+        button.onclick = () => onPick(id);
+        button.onfocus = () => {
+          if (button.dataset.offscreen) {
+            focusPlot({center:lot.plot.center});
+            camera.updateMatrixWorld();
+            overlays();
+          }
+          shareLot(lot);
+          const rect = button.getBoundingClientRect();
+          labelEl.textContent = button.title;
+          labelEl.style.left = Math.max(6,Math.min(innerWidth-228,rect.left))+'px';
+          labelEl.style.top = Math.max(6,rect.top-36)+'px';
+          labelEl.hidden = false;
+        };
+        button.onblur = () => { labelEl.hidden = true; };
+        button.onpointerenter = () => shareLot(lot);
+        document.getElementById('plot-markers').append(button);
+        lot.pin = button;
+      }
+      lot.pin.dataset.state = row?.state || 'open';
+      lot.pin.textContent = !row ? '+' : row.state === 'claimed' ? '⚑' : '◇';
+      lot.pin.title = id + ' · ' + slot.title + ' · ' + stateLabel(row);
+      lot.pin.setAttribute('aria-label', lot.pin.title);
+    } else if (lot.pin) { lot.pin.remove(); lot.pin = null; }
+  }
+  canvas.dataset.built = String(built.size);
+  renderer.shadowMap.needsUpdate = dirty = true;
+}
+function shareLot(lot) { onPoint?.({x:lot.pad.position.x, y:lot.pad.position.z, slot:lot.plot.id}); }
+function setVisitors(peers) {
+  const layer = document.getElementById('visitors');
+  visitors = peers.map(peer => {
+    const node = document.createElement('span');
+    node.className = 'visitor-pin';
+    node.title = peer.handle;
+    return {node, peer};
+  });
+  layer.replaceChildren(...visitors.map(v => v.node));
+  dirty = true;
+}
+function projectNode(node, x, y, z, occupied) {
+  projected.set(x,y,z).project(camera);
+  const outside = Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1;
+  // Offscreen plot buttons stay in keyboard order. Focus brings their lot into view.
+  if (occupied && outside) {
+    node.dataset.offscreen = 'true';
+    node.style.transform = 'translate(-200px,-200px)';
+    return;
+  }
+  delete node.dataset.offscreen;
+  node.hidden = outside;
+  if (outside) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const anchorX = (projected.x+1)*w/2, anchorY = (1-projected.y)*h/2;
+  let px = anchorX, py = anchorY;
+  if (occupied) {
+    // A steep view can project adjacent rows onto the same pixel. Keep each
+    // button reachable and draw a fine leader back to the surveyed position.
+    for (let k=0;k<200;k++) {
+      const r = 5*Math.sqrt(k), theta = k*2.4;
+      px = Math.max(12,Math.min(w-12,anchorX + r*Math.cos(theta)));
+      py = Math.max(12,Math.min(h-12,anchorY + r*Math.sin(theta)));
+      if (!occupied.some(p=>Math.abs(p.x-px)<25 && Math.abs(p.y-py)<25)) break;
+    }
+    occupied.push({x:px,y:py});
+    node.style.setProperty('--leader-length',Math.hypot(px-anchorX,py-anchorY)+'px');
+    node.style.setProperty('--leader-angle',Math.atan2(anchorY-py,anchorX-px)+'rad');
+  }
+  node.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%, -50%)';
+}
+function overlays() {
+  const occupied = [];
+  for (const lot of lots.values()) if (lot.pin) projectNode(lot.pin,lot.pad.position.x,lot.kind ? 24 : 3,lot.pad.position.z,occupied);
+  for (const lot of lots.values()) if (lot.caption)
+    projectNode(lot.caption,lot.pad.position.x,(lot.art?.lantern?.position[1] || 25)+5,lot.pad.position.z);
+  for (const {node,peer} of visitors) projectNode(node,peer.x,5,peer.y);
+}
+function clearArrivals() {
+  for (const lot of lots.values()) {
+    lot.caption?.remove();
+    lot.caption = null;
+    if (lot.arrival === undefined) continue;
+    lot.arrival = undefined;
+    if (lot.group) lot.group.position.y = 0;
+    if (lot.kind === 'arrived') workMarker(lot,null);
+    renderer.shadowMap.needsUpdate = dirty = true;
+  }
+}
+function animateWork(now) {
+  for (const lot of lots.values()) {
+    if (lot.caption && now >= lot.captionUntil) { lot.caption.remove(); lot.caption = null; }
+    if (lot.arrival !== undefined && lot.group) {
+      const t = reducedMotion.matches ? 1 : Math.min(1,(now-lot.arrival)/1000);
+      lot.group.position.y = 8 * (1-t)**2;
+      if (t === 1) { lot.arrival = undefined; workMarker(lot,null); }
+      renderer.shadowMap.needsUpdate = dirty = true;
+    }
+    if (lot.mark && ['checked','submitted','agreeing'].includes(lot.kind)) {
+      const opacity = reducedMotion.matches ? 1 : .66 + .34 * Math.cos(now/330);
+      if (lot.mark.material.opacity !== opacity) { lot.mark.material.opacity = opacity; dirty = true; }
+    }
+  }
+}
+
 // Hover label ---------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
+const streetPlane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const groundPoint = new THREE.Vector3();
 let pointerInside = false;
 canvas.addEventListener('pointermove', (ev) => {
   const r = canvas.getBoundingClientRect();
@@ -405,16 +579,20 @@ function updateLabel() {
   raycaster.setFromCamera(pointer, camera);
   const hit = raycaster.intersectObjects(pickables, false)[0];
   if (!hit) {
+    const at = raycaster.ray.intersectPlane(streetPlane, groundPoint);
+    if (at) onPoint?.({x:at.x,y:at.z});
     labelEl.hidden = true;
     return;
   }
-  const { id, title, author } = hit.object.userData.plot;
+  const { id, title, author, status } = hit.object.userData.plot;
+  shareLot(lots.get(id));
   labelEl.replaceChildren();
   const strong = document.createElement('strong');
   strong.textContent = title ? `${id} · ${title}` : `${id} · open plot`;
   labelEl.append(strong);
   const line = document.createElement('span');
-  line.textContent = authorLine(title, author);
+  if (status) line.textContent = status;
+  else line.textContent = authorLine(title, author);
   labelEl.append(line);
   labelEl.hidden = false;
 }
@@ -504,12 +682,12 @@ canvas.addEventListener('pointerdown', e => {
   down = [e.clientX,e.clientY];
 });
 canvas.addEventListener('pointerup', e => {
-  if (!walking && e.button === 0 && down && Math.hypot(e.clientX-down[0], e.clientY-down[1]) < 5) {
+  if (e.button === 0 && down && Math.hypot(e.clientX-down[0], e.clientY-down[1]) < 5) {
     const r = canvas.getBoundingClientRect();
     pointer.set(2*(e.clientX-r.left)/r.width-1, 1-2*(e.clientY-r.top)/r.height);
     raycaster.setFromCamera(pointer,camera);
     const plot = raycaster.intersectObjects(pickables,false)[0]?.object.userData.plot;
-    if (plot?.title) onPick?.(plot.id);
+    if (plot) onPick?.(plot.id);
   }
 });
 window.addEventListener('pointerup', () => { dragging = false; down = null; });
@@ -530,6 +708,7 @@ function stepWalk(dt) {
   camera.position.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, camera.position.z));
   camera.position.y = EYE;
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  onPoint?.({x:camera.position.x,y:camera.position.z});
 }
 
 // Loop ------------------------------------------------------------------------
@@ -554,7 +733,10 @@ function frame() {
   resize();
   if (walking) { stepWalk(dt); dirty = true; }
   else orbit.update(dt);
+  animateWork(now);
   if (dirty) {
+    camera.updateMatrixWorld();
+    overlays();
     updateLabel();
     placeHalos();
     renderer.render(scene, camera);
@@ -565,8 +747,20 @@ function frame() {
 
 let visible = true;
 new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(canvas);
-export function openModel(world, pick) {
+function focusPlot(plot, { initial = false } = {}) {
+  towerFramed = true;
+  if (!initial) firstInput();
+  if (walking) setWalking(false);
+  const h = Math.max(12,...(plot.meshes ?? []).map(mesh => mesh.bounds.max[1]));
+  orbit.target.set(plot.center.x, h*.45, plot.center.z);
+  const dir = new THREE.Vector3(.66,.37,.85).normalize();
+  camera.position.copy(orbit.target).addScaledVector(dir, Math.max(66, h*1.95));
+  orbit.update();
+  labelEl.hidden = true;
+}
+export function openModel(world, pick, point) {
   onPick = pick;
+  onPoint = point;
   helpEl.textContent = orbitHelp;
   resize();
   build(world);
@@ -592,20 +786,15 @@ export function openModel(world, pick) {
       stepWalk(0);
     };
   }
-  frame();
+  requestAnimationFrame(frame);
   return {
+    updateWorld, setVisitors, clearArrivals,
+    setReplay(active) {
+      replaying = active;
+      orbit.autoRotate = !replaying && !touched && !reducedMotion.matches;
+    },
     setNight(value) { night = value; applySky(); },
     reset,
-    focus(plot, { initial = false } = {}) {
-      towerFramed = true;
-      if (!initial) firstInput();
-      if (walking) setWalking(false);
-      const h = Math.max(...plot.meshes.map(mesh => mesh.bounds.max[1]));
-      orbit.target.set(plot.center.x, h*.45, plot.center.z);
-      const dir = new THREE.Vector3(.66,.37,.85).normalize();
-      camera.position.copy(orbit.target).addScaledVector(dir, Math.max(66, h*1.95));
-      orbit.update();
-      labelEl.hidden = true;
-    },
+    focus: focusPlot,
   };
 }

@@ -140,3 +140,25 @@ Node 22 or newer, no dependencies to install.
   account and deletes them after merge or close.
 - The Pages deploy job in `.github/workflows/main.yml` is skipped while the
   repository is private.
+
+## Watch the city being built
+
+In the model, select a numbered plot marker or follow a commission title in the open-plot list. The inspector shows the brief, picture, tier and estimated effort. **Claim this spot** opens the board at that specific plot. Existing towers keep their detail views and shareable links, such as `#p018`.
+
+The viewer reads public activity while the page is visible. Scaffolds identify claimed plots. Outlines mark work being checked. A newly published tower settles into place, and **Happening now** lists the placement and builder. The published plot files supply all tower geometry. The atlas continues to check its own index when the desk is unavailable.
+
+Open **Replay** or add `?replay=1#model` to the site address. Use the slider, playback speed or pause control to inspect the history. Former towers appear as outlines while their geometry is unavailable. Undated plots use published order. **Return to live** restores the current city. Reduced motion starts replay paused, makes placements instant and keeps visitor sharing off until selected. **Show visitors** and **Hide visitors** control the optional presence layer.
+
+### Capture a replay locally
+
+With the published `plots/index.json` available locally, run the following from the project root using an existing Playwright Chromium installation and `ffmpeg` on the command path.
+
+```sh
+node tools/make-replay.mjs
+```
+
+The tool opens a loopback server, loads the actual player in headless Chromium, samples the scrubber and writes `shots/city-history.webm` and `shots/city-history.jpg`. It reads the public timeline once and can render published order offline. To select an existing installation or a different output folder, pass the Playwright module path, Chromium executable path and output directory as positional arguments. A fourth argument accepts a saved public timeline JSON for a reproducible capture. The site, submission check and Node tests run independently of the capture tool.
+
+For the optional interaction checks, use `node tools/qa-world.mjs [playwright-module] [chromium-executable] [assembled-site-directory]`. The checks mount Pages assets under a project prefix and exercise 375 px and 1440 px layouts with local fixtures for activity, arrivals, timeline and presence.
+
+Append `--compact-fixture` to run the same interactions with two published towers on a software renderer. Append `--fallback-only` to exercise the offline illustrated viewer at both widths.

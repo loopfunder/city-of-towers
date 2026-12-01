@@ -1,0 +1,132 @@
+{
+  "project": "city-of-towers",
+  "items": [
+    {
+      "item_id": "p010",
+      "title": "A tower of your own design",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T21:48:26.799+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p011",
+      "title": "A tower of your own design",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T22:08:42.327+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p008",
+      "title": "A windmill with a lantern cap",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T22:48:54.127+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p004",
+      "title": "A clock tower",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T22:59:09.602+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p006",
+      "title": "A greenhouse with a chimney tower",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T22:59:21.78+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p005",
+      "title": "A lighthouse",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-11-30T22:59:57.492+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p012",
+      "title": "A tower of your own design",
+      "handle": "~pilot-builder",
+      "accepted_at": "2026-11-30T23:49:13.259+00:00",
+      "removed_at": "2026-12-01T03:08:43.064032+00:00"
+    },
+    {
+      "item_id": "p007",
+      "title": "A fountain square around a lamp tower",
+      "handle": "msanchezgrice",
+      "accepted_at": "2026-12-01T03:32:16.377+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p012",
+      "title": "A tower of your own design",
+      "handle": "~sol-tester-2",
+      "accepted_at": "2026-12-01T16:14:16.735+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p013",
+      "title": "A tower of your own design",
+      "handle": "~sol-tester-2",
+      "accepted_at": "2026-12-01T16:15:23.85+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p014",
+      "title": "A tower of your own design",
+      "handle": "~sol-builder",
+      "accepted_at": "2026-12-01T16:26:09.289+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p015",
+      "title": "A tower of your own design",
+      "handle": "~sol-builder",
+      "accepted_at": "2026-12-01T16:29:31.91+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p016",
+      "title": "A tower of your own design",
+      "handle": "~sol-seed-a",
+      "accepted_at": "2026-12-01T17:23:52.218+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p017",
+      "title": "A tower of your own design",
+      "handle": "~sol-seed-a",
+      "accepted_at": "2026-12-01T17:25:40.671+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p018",
+      "title": "A tower of your own design",
+      "handle": "~sol-seed-a",
+      "accepted_at": "2026-12-01T17:26:59.188+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p009",
+      "title": "A bandstand under a bell tower",
+      "handle": "~sol-seed-b",
+      "accepted_at": "2026-12-01T18:03:01.765+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p019",
+      "title": "A tower of your own design",
+      "handle": "~sol-seed-b",
+      "accepted_at": "2026-12-01T18:04:42.174+00:00",
+      "removed_at": null
+    },
+    {
+      "item_id": "p020",
+      "title": "A tower of your own design",
+      "handle": "~sol-seed-b",
+      "accepted_at": "2026-12-01T18:06:59.65+00:00",
+      "removed_at": null
+    }
+  ],
+  "truncated": false
+}

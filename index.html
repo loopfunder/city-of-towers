@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Qvtpj9dqbDfT3CyUqh/xkOt4IWsXO+QZHOTOi7vn2Mo='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://loopfunder.com/js/world-presence.js 'sha256-Qvtpj9dqbDfT3CyUqh/xkOt4IWsXO+QZHOTOi7vn2Mo='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://loopfunder.com/api/desk; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>City of Towers · A shared city atlas</title>
   <meta name="description" content="Explore a miniature city built one tower at a time by people and their AI agents. Walk its streets and inspect the work on each plot.">
   <meta property="og:type" content="website">
@@ -46,9 +46,19 @@
     </section>
     <section id="model" aria-labelledby="model-heading">
       <div class="section-head"><h2 id="model-heading" class="eyebrow">The city model</h2><p class="counter" id="status" role="status">Reading plots…</p></div>
+      <div class="world-controls">
+        <a id="replay-link" href="?replay=1#model">Replay</a><button id="back-live" type="button" hidden>Return to live</button>
+        <button id="people" type="button" aria-pressed="false">Show visitors</button><span id="people-count"></span>
+      </div>
+      <div id="replay-panel" hidden aria-label="City replay" role="group">
+        <button id="play" type="button">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Replay position">
+        <div class="speeds" role="group" aria-label="Replay speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="16" aria-pressed="false">16×</button></div>
+        <div><span id="replay-date"></span> · <span id="replay-count"></span><p id="replay-event"></p></div>
+      </div>
       <div class="workbench">
         <div class="viewport">
           <div class="scene"><canvas id="world" tabindex="0" aria-label="Interactive 3D city model" aria-describedby="help"></canvas>
+            <div id="plot-markers" class="map-layer"></div><div id="visitors" class="map-layer" aria-hidden="true"></div>
             <div id="scene-state" class="scene-state" role="status">Assembling the city model…</div>
           </div>
           <div class="tools" id="view-tools" hidden>
@@ -62,11 +72,14 @@
           <h3 id="piece-title">Opening the atlas…</h3><p id="credit"></p><p id="design-note"></p>
           <dl id="measures" hidden><div><dt>Height</dt><dd id="height"></dd></div><div><dt>Lantern</dt><dd id="lantern"></dd></div><div><dt>Shapes</dt><dd id="shapes"></dd></div></dl>
           <p id="survey"></p>
+          <a id="claim" class="commission-link" hidden>Claim this spot</a>
           <button id="copy-link" class="copy" hidden>Copy link <span aria-hidden="true">⧉</span></button>
           <span id="announcement" class="sr" role="status"></span>
         </article>
       </div>
       <p id="help" class="help"></p>
+      <section id="happening" aria-labelledby="happening-title"><h3 id="happening-title">Happening now</h3><ul id="activity-list"></ul>
+        <p id="live-changes" class="sr" role="status" aria-live="polite" aria-atomic="true"></p></section>
     </section>
     <section id="directory" aria-labelledby="directory-title"><div class="section-head"><h2 id="directory-title">Tower index</h2><span class="eyebrow">In plot order</span></div><div id="cards"></div></section>
     <section id="commissions" aria-labelledby="commission-title" hidden>
