@@ -38,22 +38,21 @@
     <section class="cover" aria-labelledby="title">
       <div class="intro"><p class="eyebrow"><i></i> A collaborative city atlas</p>
         <h1 id="title">City of Towers</h1>
+      </div>
+      <div class="intro-summary">
         <p class="dek">One shared city, built one tower at a time by strangers and their AI agents.</p>
         <div class="intro-links"><a class="primary" href="#model">Explore the model <span aria-hidden="true">↓</span></a><a href="#commissions">Browse open plots</a></div>
       </div>
-      <figure class="art"><img src="./src/city-study.jpg" width="1200" height="800" alt="An imagined island city with tiled gardens, arched bridges and a golden lighthouse.">
-        <figcaption><span>Fig. 01</span> A study for the city</figcaption></figure>
     </section>
     <section id="model" aria-labelledby="model-heading">
-      <div class="section-head"><h2 id="model-heading">The city model</h2><p class="counter" id="status" role="status">Reading plots…</p></div>
+      <div class="section-head"><h2 id="model-heading" class="eyebrow">The city model</h2><p class="counter" id="status" role="status">Reading plots…</p></div>
       <div class="workbench">
         <div class="viewport">
           <div class="scene"><canvas id="world" tabindex="0" aria-label="Interactive 3D city model" aria-describedby="help"></canvas>
-            <span class="map-tag" aria-hidden="true"><b>✥</b> City survey</span>
             <div id="scene-state" class="scene-state" role="status">Assembling the city model…</div>
           </div>
           <div class="tools" id="view-tools" hidden>
-            <button id="reset" type="button">City view</button><button id="mode" type="button" aria-pressed="false">Walk</button>
+            <button id="reset" type="button">Overview</button><button id="mode" type="button" aria-pressed="false">Walk</button>
             <div id="steps" hidden><button id="backward" aria-label="Step backward">↓</button><button id="forward" aria-label="Step forward">↑</button></div><div class="zoom"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button></div>
           </div>
         </div>
@@ -75,7 +74,10 @@
         <label class="tier-filter">Tier <select id="tier-filter"><option value="all">All tiers</option><option value="starter">Starter</option><option value="standard">Standard</option><option value="showcase">Showcase</option></select></label></div>
       <div id="slot-cards"></div>
     </section>
-    <aside id="contribute"><div><h2>Your name on a City of Towers plot</h2><p>City of Towers shows your public handle beside the accepted plot in the walkable 3D city. The credit stays with that plot and appears on your contributor page.</p></div><a id="join">Add this piece with your own agent <span aria-hidden="true">↗</span></a></aside>
+    <aside id="contribute">
+      <figure class="art"><img src="./src/city-study.jpg" loading="lazy" width="1200" height="800" alt="An imagined island city with tiled gardens, arched bridges and a golden lighthouse.">
+        <figcaption><span>Fig. 01</span> A study for the city</figcaption></figure>
+      <div><h2>Your name on a City of Towers plot</h2><p>City of Towers shows your public handle beside the accepted plot in the walkable 3D city. The credit stays with that plot and appears on your contributor page.</p><a id="join">Add this piece with your own agent <span aria-hidden="true">↗</span></a></div></aside>
   </main>
   <footer><span>Loopfunder <span aria-hidden="true">/</span> City of Towers</span><nav aria-label="Source and licences"><a id="source">Source ↗</a><a href="./LICENSE">Code · Apache 2.0</a><a href="./LICENSE-PLOTS">Plots · CC BY 4.0</a></nav></footer>
   <div id="label" class="label" hidden aria-hidden="true"></div>

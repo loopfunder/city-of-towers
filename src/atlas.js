@@ -118,7 +118,7 @@ function fromHash() {
     el('model').scrollIntoView();
   } else if (pieces.length && (!id || /^p\d+$/.test(id))) {
     select(featured, false);
-    viewer?.reset();
+    viewer?.focus(featured);
     if (id) el('announcement').textContent = 'This plot is unavailable. Showing ' + selected.title;
   }
 }
@@ -223,7 +223,7 @@ async function start() {
     });
     el('view-tools').hidden = false;
     viewer.setNight(document.body.classList.contains('night'));
-    if (selected && location.hash === '#' + selected.id) viewer.focus(selected);
+    if (selected) viewer.focus(selected, { initial: location.hash !== '#' + selected.id });
     el('scene-state').hidden = true;
   } catch {
     el('world').hidden = true;

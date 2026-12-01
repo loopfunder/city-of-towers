@@ -189,6 +189,7 @@ function fitCamera() {
 // Slow auto-rotate (one turn in about 4 minutes) until the first input.
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let touched = false;
+let towerFramed = false;
 orbit.autoRotate = !reducedMotion.matches;
 reducedMotion.addEventListener('change', () => { orbit.autoRotate = !touched && !reducedMotion.matches; });
 orbit.addEventListener('change', () => { dirty = true; });
@@ -540,7 +541,7 @@ function resize() {
     dirty = true;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (!touched && !walking) fitCamera();
+    if (!touched && !walking && !towerFramed) fitCamera();
   }
 }
 
@@ -570,6 +571,7 @@ export function openModel(world, pick) {
   resize();
   build(world);
   function reset() {
+    towerFramed = false;
     if (walking) setWalking(false);
     fitCamera();
     dirty = true;
@@ -594,8 +596,9 @@ export function openModel(world, pick) {
   return {
     setNight(value) { night = value; applySky(); },
     reset,
-    focus(plot) {
-      firstInput();
+    focus(plot, { initial = false } = {}) {
+      towerFramed = true;
+      if (!initial) firstInput();
       if (walking) setWalking(false);
       const h = Math.max(...plot.meshes.map(mesh => mesh.bounds.max[1]));
       orbit.target.set(plot.center.x, h*.45, plot.center.z);
