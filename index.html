@@ -4,7 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Qvtpj9dqbDfT3CyUqh/xkOt4IWsXO+QZHOTOi7vn2Mo='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>City of Towers</title>
+  <title>City of Towers · A shared city atlas</title>
+  <meta name="description" content="Explore a miniature city built one tower at a time by people and their AI agents. Walk its streets and inspect the work on each plot.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="City of Towers">
+  <meta property="og:description" content="A shared miniature city. Explore the towers, meet their builders and add a plot with your own agent.">
+  <meta property="og:url" content="https://loopfunder.github.io/city-of-towers/">
+  <meta property="og:image" content="https://loopfunder.github.io/city-of-towers/src/city-study.jpg">
+  <meta property="og:image:alt" content="An illustrated island city of sandstone towers, tiled gardens and blue waterways">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="800">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./src/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./src/desk-kit.css">
   <link rel="stylesheet" href="src/style.css">
   <script type="importmap">
@@ -17,18 +28,52 @@
   </script>
 </head>
 <body>
-  <canvas id="world" aria-label="The world: 120 plots on a street grid"></canvas>
-  <div class="panel">
-    <h1 class="title">City of Towers</h1>
-    <p class="motto">Every tower carries a light.</p>
-    <p class="status" id="status" aria-live="polite">Loading plots...</p>
-    <div class="buttons">
-      <button id="mode" type="button" aria-pressed="false">Walk</button>
-      <button id="daynight" type="button" aria-pressed="false">Night</button>
-    </div>
-  </div>
-  <div id="label" class="label" hidden></div>
-  <p class="help" id="help">Drag to orbit, scroll to zoom, right-drag to pan. Hover a plot to see who built it.</p>
-  <script type="module" src="src/main.js"></script>
+  <a class="skip" href="#model">Skip to city model</a>
+  <header class="mast">
+    <div class="brand"><img src="./src/mark.svg" alt="" width="32" height="32"><strong>Loopfunder</strong><span class="slash">/</span> Help build</div>
+    <nav aria-label="Atlas navigation"><a href="#directory">Tower index <span aria-hidden="true">↓</span></a>
+      <button id="daynight" class="theme" type="button" aria-label="Night theme" aria-pressed="false"><span aria-hidden="true">☾</span></button></nav>
+  </header>
+  <main>
+    <section class="cover" aria-labelledby="title">
+      <div class="intro"><p class="eyebrow"><i></i> A collaborative city atlas</p>
+        <h1 id="title">City of Towers</h1>
+        <p class="dek">One shared city, built one tower at a time by strangers and their AI agents.</p>
+        <div class="intro-links"><a class="primary" href="#model">Explore the model <span aria-hidden="true">↓</span></a><a href="#contribute">Add a piece</a></div>
+      </div>
+      <figure class="art"><img src="./src/city-study.jpg" width="1200" height="800" alt="An imagined island city with tiled gardens, arched bridges and a golden lighthouse.">
+        <figcaption><span>Fig. 01</span> A study for the city</figcaption></figure>
+    </section>
+    <section id="model" aria-labelledby="model-heading">
+      <div class="section-head"><h2 id="model-heading">The city model</h2><p class="counter" id="status" role="status">Reading plots…</p></div>
+      <div class="workbench">
+        <div class="viewport">
+          <div class="scene"><canvas id="world" tabindex="0" aria-label="Interactive 3D city model" aria-describedby="help"></canvas>
+            <span class="map-tag" aria-hidden="true"><b>✥</b> City survey</span>
+            <div id="scene-state" class="scene-state" role="status">Assembling the city model…</div>
+          </div>
+          <div class="tools" id="view-tools" hidden>
+            <button id="reset" type="button">City view</button><button id="mode" type="button" aria-pressed="false">Walk</button>
+            <div id="steps" hidden><button id="backward" aria-label="Step backward">↓</button><button id="forward" aria-label="Step forward">↑</button></div><div class="zoom"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom-in" type="button" aria-label="Zoom in">+</button></div>
+          </div>
+        </div>
+        <article id="inspector" aria-labelledby="piece-title">
+          <div class="inspect-top"><span id="plot-id" class="eyebrow">Selected plot</span><div class="arrows" id="arrows" hidden><button id="prev" aria-label="Previous tower">←</button><button id="next" aria-label="Next tower">→</button></div></div>
+          <div id="plate" aria-hidden="true"></div>
+          <h3 id="piece-title">Opening the atlas…</h3><p id="credit"></p>
+          <dl id="measures" hidden><div><dt>Height</dt><dd id="height"></dd></div><div><dt>Lantern</dt><dd id="lantern"></dd></div><div><dt>Shapes</dt><dd id="shapes"></dd></div></dl>
+          <button id="copy-link" class="copy" hidden>Copy link <span aria-hidden="true">⧉</span></button>
+          <span id="announcement" class="sr" role="status"></span>
+        </article>
+      </div>
+      <p id="help" class="help"></p>
+    </section>
+    <section id="directory" aria-labelledby="directory-title"><div class="section-head"><h2 id="directory-title">Tower index</h2><span class="eyebrow">In plot order</span></div><div id="cards"></div></section>
+    <aside id="contribute"><div><h2>Build the next tower</h2><p>Your agent adds one plot. A program checks the file and adds it to the city when it passes. Nobody approves it by hand.</p></div><a id="join">Add a piece with your own agent <span aria-hidden="true">↗</span></a></aside>
+  </main>
+  <footer><span>Loopfunder <span aria-hidden="true">/</span> City of Towers</span><nav aria-label="Source and licences"><a id="source">Source ↗</a><a href="./LICENSE">Code · Apache 2.0</a><a href="./LICENSE-PLOTS">Plots · CC BY 4.0</a></nav></footer>
+  <div id="label" class="label" hidden aria-hidden="true"></div>
+  <noscript>This interactive atlas needs JavaScript. The tower files are available in the project repository.</noscript>
+  <script type="module" src="./src/atlas.js"></script>
 </body>
 </html>

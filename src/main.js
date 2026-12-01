@@ -8,13 +8,11 @@
 // at night the model goes dark and each tower's lantern lights up.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { describeWorld, registryEntries, plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from './geometry.js';
+import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from './geometry.js';
 
 const canvas = document.getElementById('world');
-const statusEl = document.getElementById('status');
 const labelEl = document.getElementById('label');
 const modeBtn = document.getElementById('mode');
-const dayBtn = document.getElementById('daynight');
 const helpEl = document.getElementById('help');
 
 const bounds = gridBounds();
@@ -38,7 +36,7 @@ const SKY = {
     exposure: 1.5,
     emissive: 0.15, // x exposure 1.5 = about 0.23 on screen
     tint: linear(1, 1, 1),
-    ghost: 0x111111, ghostOpacity: 0.14,
+    ghost: 0x111111, ghostOpacity: 0.055,
     halo: 0,
   },
   night: {
@@ -51,12 +49,16 @@ const SKY = {
     // from very dark colours, which crushed a 0.3 tint to #01050f. This
     // lands the streets near #15171c, pads and table a little lighter.
     tint: linear(1.45, 1.27, 1.08),
-    ghost: 0xe09b2d, ghostOpacity: 0.22,
+    ghost: 0xe09b2d, ghostOpacity: 0.12,
     halo: 0.9,
   },
 };
 const TABLE_COLOR = new THREE.Color('#ebe5d9');
 let night = false;
+let dirty = true;
+let onPick;
+const orbitHelp = 'Drag to orbit or select a tower. Focus the model and use arrow keys to rotate.';
+
 
 // Renderer, scene, camera -------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -91,7 +93,7 @@ const sun = new THREE.DirectionalLight(SKY.day.sun, SKY.day.sunI);
   sun.target.position.set(0, 0, 0);
 }
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0002;
 sun.shadow.normalBias = 0.12; // world units (m); a texel is about 0.15 m
 sun.shadow.radius = 3;
@@ -132,7 +134,7 @@ function fitShadowCamera() {
 // the side of the city where the built plots are, so finished towers are in
 // the foreground and the outlined city recedes behind them. Refitted on
 // resize until the first input.
-const VIEW_ELEVATION = THREE.MathUtils.degToRad(15);
+const VIEW_ELEVATION = THREE.MathUtils.degToRad(24);
 const VIEW_TARGET_Y = 24;
 let viewAzimuth = Math.PI / 4; // from the south-east (x is east, z is south) until the world is known
 const viewFocus = new THREE.Vector3(0, VIEW_TARGET_Y, 0);
@@ -150,8 +152,8 @@ function aimAtBuilt(world) {
   // look across it at the rest of the city.
   const off = Math.hypot(cx, cz) / (GRID_L / 2);
   if (off > 0.15) viewAzimuth = Math.atan2(cx, cz) - 0.5;
-  viewFocus.set(cx * 0.72, VIEW_TARGET_Y, cz * 0.72);
-  viewZoom = 0.8 - 0.3 * Math.min(1, off);
+  viewFocus.set(cx * 0.86, VIEW_TARGET_Y, cz * 0.86);
+  viewZoom = 0.89 - 0.25 * Math.min(1, off);
 }
 function fitCamera() {
   const c = Math.cos(VIEW_ELEVATION);
@@ -185,9 +187,11 @@ function fitCamera() {
 }
 
 // Slow auto-rotate (one turn in about 4 minutes) until the first input.
-const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let touched = false;
-orbit.autoRotate = !reducedMotion;
+orbit.autoRotate = !reducedMotion.matches;
+reducedMotion.addEventListener('change', () => { orbit.autoRotate = !touched && !reducedMotion.matches; });
+orbit.addEventListener('change', () => { dirty = true; });
 orbit.autoRotateSpeed = 0.25; // 2 = 30 s per turn in OrbitControls, so 0.25 = 240 s
 function firstInput() {
   if (touched) return;
@@ -312,38 +316,6 @@ function placeHalos() {
   }
 }
 
-async function loadJson(path) {
-  const res = await fetch(path, { cache: 'no-cache', credentials: 'same-origin' });
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-  return res.json();
-}
-
-let noPlotList = false;
-async function load() {
-  let index = { plots: [] };
-  try {
-    index = await loadJson('plots/index.json');
-  } catch (e) {
-    noPlotList = true;
-    console.warn('no plot list yet', e);
-  }
-  const entries = registryEntries(index);
-  const plotsById = {};
-  const queue = [...entries];
-  const workers = Array.from({ length: 6 }, async () => {
-    while (queue.length) {
-      const e = queue.shift();
-      try {
-        plotsById[e.id] = await loadJson(e.file);
-      } catch (err) {
-        console.warn('skipping plot', e.id, err);
-      }
-    }
-  });
-  await Promise.all(workers);
-  return describeWorld(index, plotsById);
-}
-
 function build(world) {
   const builtIds = new Set(world.plots.filter((p) => p.meshes.length).map((p) => p.id));
 
@@ -405,10 +377,9 @@ function build(world) {
     scene.add(new THREE.LineSegments(geo, ghostMat));
   }
 
-  statusEl.textContent = noPlotList ? 'No plot list yet. Run: node tools/registry/build-plots-index.mjs' : `${world.built} of ${PLOT_COUNT} plots built`;
   applySky();
   aimAtBuilt(world);
-  if (!touched && !walking) fitCamera();
+  if (!walking) fitCamera();
 }
 
 // Hover label ---------------------------------------------------------------
@@ -418,9 +389,10 @@ let pointerInside = false;
 canvas.addEventListener('pointermove', (ev) => {
   const r = canvas.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  pointerInside = true;
-  labelEl.style.left = `${ev.clientX + 14}px`;
-  labelEl.style.top = `${ev.clientY + 14}px`;
+  pointerInside = ev.pointerType !== 'touch';
+  dirty = true;
+  labelEl.style.left = `${Math.max(6, Math.min(innerWidth - 228, ev.clientX + 14))}px`;
+  labelEl.style.top = `${Math.min(innerHeight - 72, ev.clientY + 14)}px`;
 });
 canvas.addEventListener('pointerleave', () => {
   pointerInside = false;
@@ -468,15 +440,9 @@ function applySky() {
     halo.material.opacity = s.halo;
     halo.visible = s.halo > 0;
   }
-  document.body.classList.toggle('night', night);
-  dayBtn.textContent = night ? 'Day' : 'Night';
-  dayBtn.setAttribute('aria-pressed', String(night));
   renderer.shadowMap.needsUpdate = true;
+  dirty = true;
 }
-dayBtn.addEventListener('click', () => {
-  night = !night;
-  applySky();
-});
 
 // Walk mode: WASD or arrow keys to move, drag to look ------------------------
 let walking = false;
@@ -485,12 +451,14 @@ let yaw = 0;
 let pitch = 0;
 let dragging = false;
 const EYE = 1.7;
-modeBtn.addEventListener('click', () => {
-  walking = !walking;
+function setWalking(value) {
+  walking = value;
+  dirty = true;
+  keys.clear();
   orbit.enabled = !walking;
-  modeBtn.textContent = walking ? 'Orbit' : 'Walk';
+  modeBtn.textContent = walking ? 'Exit walk' : 'Walk';
   modeBtn.setAttribute('aria-pressed', String(walking));
-  helpEl.textContent = walking ? 'WASD or arrow keys to walk, drag to look around.' : 'Drag to orbit, scroll to zoom, right-drag to pan. Hover a plot to see who built it.';
+  helpEl.textContent = walking ? 'Drag to look around. Use the step buttons, WASD or arrow keys to walk.' : orbitHelp;
   if (walking) {
     const target = orbit.target.clone();
     camera.position.set(target.x, EYE, target.z + PLOT_SIZE / 2 + 6);
@@ -501,11 +469,50 @@ modeBtn.addEventListener('click', () => {
     orbit.target.set(camera.position.x, 0, camera.position.z - 40);
     camera.position.set(camera.position.x, 120, camera.position.z + 120);
   }
+  document.getElementById('steps').hidden = !walking;
+  for (const id of ['zoom-in','zoom-out']) document.getElementById(id).disabled = walking;
+}
+modeBtn.addEventListener('click', () => {
+  setWalking(!walking);
+  canvas.focus({ preventScroll: true });
 });
-window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-canvas.addEventListener('pointerdown', () => (dragging = true));
-window.addEventListener('pointerup', () => (dragging = false));
+canvas.addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (walking) {
+    if (['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d','shift'].includes(key)) {
+      e.preventDefault();
+      keys.add(key);
+    }
+  } else if (['arrowup','arrowdown','arrowleft','arrowright'].includes(key)) {
+    e.preventDefault();
+    const polar = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+    if (key === 'arrowleft') polar.theta -= .12;
+    if (key === 'arrowright') polar.theta += .12;
+    if (key === 'arrowup') polar.phi -= .08;
+    if (key === 'arrowdown') polar.phi += .08;
+    polar.phi = THREE.MathUtils.clamp(polar.phi,.1,orbit.maxPolarAngle);
+    camera.position.setFromSpherical(polar).add(orbit.target);
+    orbit.update();
+  }
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('blur', () => keys.clear());
+let down;
+canvas.addEventListener('pointerdown', e => {
+  dragging = true;
+  down = [e.clientX,e.clientY];
+});
+canvas.addEventListener('pointerup', e => {
+  if (!walking && e.button === 0 && down && Math.hypot(e.clientX-down[0], e.clientY-down[1]) < 5) {
+    const r = canvas.getBoundingClientRect();
+    pointer.set(2*(e.clientX-r.left)/r.width-1, 1-2*(e.clientY-r.top)/r.height);
+    raycaster.setFromCamera(pointer,camera);
+    const plot = raycaster.intersectObjects(pickables,false)[0]?.object.userData.plot;
+    if (plot?.title) onPick?.(plot.id);
+  }
+});
+window.addEventListener('pointerup', () => { dragging = false; down = null; });
+canvas.addEventListener('pointercancel', () => { dragging = false; down = null; });
 canvas.addEventListener('pointermove', (e) => {
   if (!walking || !dragging) return;
   yaw -= e.movementX * 0.004;
@@ -530,6 +537,7 @@ function resize() {
   const h = canvas.clientHeight;
   if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
     renderer.setSize(w, h, false);
+    dirty = true;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (!touched && !walking) fitCamera();
@@ -541,22 +549,60 @@ function frame() {
   const now = performance.now();
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  if (!visible) { requestAnimationFrame(frame); return; }
   resize();
-  if (walking) stepWalk(dt);
+  if (walking) { stepWalk(dt); dirty = true; }
   else orbit.update(dt);
-  updateLabel();
-  placeHalos();
-  renderer.render(scene, camera);
+  if (dirty) {
+    updateLabel();
+    placeHalos();
+    renderer.render(scene, camera);
+    dirty = false;
+  }
   requestAnimationFrame(frame);
 }
 
-applySky();
-resize();
-fitCamera();
-load()
-  .then(build)
-  .catch((e) => {
-    statusEl.textContent = 'Could not load the world.';
-    console.error(e);
-  });
-frame();
+let visible = true;
+new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(canvas);
+export function openModel(world, pick) {
+  onPick = pick;
+  helpEl.textContent = orbitHelp;
+  resize();
+  build(world);
+  function reset() {
+    if (walking) setWalking(false);
+    fitCamera();
+    dirty = true;
+  }
+  document.getElementById('reset').onclick = reset;
+  function zoom(factor) {
+    const offset = camera.position.clone().sub(orbit.target);
+    const distance = THREE.MathUtils.clamp(offset.length()*factor, orbit.minDistance, orbit.maxDistance);
+    camera.position.copy(orbit.target).add(offset.setLength(distance));
+    orbit.update();
+  }
+  document.getElementById('zoom-in').onclick = () => zoom(.8);
+  document.getElementById('zoom-out').onclick = () => zoom(1.25);
+  for (const [id, distance] of [['forward', 5], ['backward', -5]]) {
+    document.getElementById(id).onclick = () => {
+      camera.position.x -= Math.sin(yaw) * distance;
+      camera.position.z -= Math.cos(yaw) * distance;
+      stepWalk(0);
+    };
+  }
+  frame();
+  return {
+    setNight(value) { night = value; applySky(); },
+    reset,
+    focus(plot) {
+      firstInput();
+      if (walking) setWalking(false);
+      const h = Math.max(...plot.meshes.map(mesh => mesh.bounds.max[1]));
+      orbit.target.set(plot.center.x, h*.45, plot.center.z);
+      const dir = new THREE.Vector3(.66,.37,.85).normalize();
+      camera.position.copy(orbit.target).addScaledVector(dir, Math.max(66, h*1.95));
+      orbit.update();
+      labelEl.hidden = true;
+    },
+  };
+}

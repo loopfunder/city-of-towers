@@ -3,7 +3,7 @@
 // reordering a copied tower does not make it new.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, cpSync, symlinkSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, cpSync, symlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -14,8 +14,6 @@ import { checkPlot } from '../plot.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const PLOTS = join(ROOT, 'plots');
 const PLOT_CLI = join(ROOT, 'tools', 'desk-check', 'plot.mjs');
-const plotFiles = readdirSync(PLOTS).filter((f) => /^p[0-9]{3}\.json$/.test(f)).sort();
-const readPlot = (f) => JSON.parse(readFileSync(join(PLOTS, f), 'utf8'));
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const fp = shapeFingerprint;
 
@@ -31,6 +29,26 @@ const tower = () => ({
     { shape: 'prism', size: [4, 2, 6], position: [8, 0, -8], color: '#a5523a', rotation_y: 30 },
   ],
 });
+
+function mergedPlots() {
+  return ['p001', 'p002', 'p003'].map((id, i) => {
+    const plot = { ...tower(), id };
+    plot.primitives[0].size[0] = 12 + i * 2;
+    return plot;
+  });
+}
+
+function writePlots(dir, plots) {
+  for (const plot of plots) writeFileSync(join(dir, `${plot.id}.json`), JSON.stringify(plot));
+}
+
+function plotFixtures(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'desk-existing-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plots = mergedPlots();
+  writePlots(dir, plots);
+  return { dir, plots };
+}
 
 // A copy dressed up: other id, title and note; every colour, emissive and
 // roughness changed; primitives reversed.
@@ -174,40 +192,46 @@ test('the fingerprint throws on a plot that is not a list of shapes', () => {
 });
 
 test('no two plots already in plots/ have the same shapes, and each passes against the others', () => {
+  const plotFiles = readdirSync(PLOTS).filter((f) => /^p[0-9]{3}\.json$/.test(f)).sort();
   assert.ok(plotFiles.length >= 3);
   const seen = new Map();
   for (const f of plotFiles) {
-    const h = fp(readPlot(f));
+    const text = readFileSync(join(PLOTS, f), 'utf8');
+    const h = fp(JSON.parse(text));
     assert.ok(!seen.has(h), `${f} has the same shapes as ${seen.get(h)}`);
     seen.set(h, f);
     const existing = loadFingerprints(PLOTS, { skipName: f });
     assert.equal(existing.length, plotFiles.length - 1, 'every other plot was read');
-    const r = checkPlot(readFileSync(join(PLOTS, f), 'utf8'), { expectedId: f.slice(0, 4), existing });
+    const r = checkPlot(text, { expectedId: f.slice(0, 4), existing });
     assert.equal(r.ok, true, `${f}: ${r.errors.join('; ')}`);
   }
 });
 
-test('an exact copy under another slot is rejected, naming the plot it copies', () => {
-  for (const f of plotFiles) {
-    const copy = { ...readPlot(f), id: 'p099' };
-    const r = checkPlot(JSON.stringify(copy), { expectedId: 'p099', existing: loadFingerprints(PLOTS, { skipName: 'p099.json' }) });
-    assert.equal(r.ok, false, f);
-    assert.deepEqual(r.errors, [`this plot has the same shapes as plots/${f}; build your own tower`]);
+test('an exact copy under another slot is rejected, naming the plot it copies', (t) => {
+  const { dir, plots } = plotFixtures(t);
+  const existing = loadFingerprints(dir, { skipName: 'p099.json' });
+  for (const plot of plots) {
+    const copy = { ...plot, id: 'p099' };
+    const r = checkPlot(JSON.stringify(copy), { expectedId: 'p099', existing });
+    assert.equal(r.ok, false, plot.id);
+    assert.deepEqual(r.errors, [`this plot has the same shapes as plots/${plot.id}.json; build your own tower`]);
   }
 });
 
-test('a recoloured, renamed and reordered copy is rejected', () => {
-  const copy = disguise(readPlot('p001.json'), 'p099');
-  const r = checkPlot(JSON.stringify(copy), { expectedId: 'p099', existing: loadFingerprints(PLOTS, { skipName: 'p099.json' }) });
+test('a recoloured, renamed and reordered copy is rejected', (t) => {
+  const { dir, plots: [first] } = plotFixtures(t);
+  const copy = disguise(first, 'p099');
+  const r = checkPlot(JSON.stringify(copy), { expectedId: 'p099', existing: loadFingerprints(dir, { skipName: 'p099.json' }) });
   assert.equal(r.ok, false);
   assert.deepEqual(r.errors, ['this plot has the same shapes as plots/p001.json; build your own tower']);
 });
 
-test('a genuinely different plot passes; a plot is not compared with its own slot', () => {
-  const r = checkPlot(JSON.stringify(tower()), { expectedId: 'p050', existing: loadFingerprints(PLOTS, { skipName: 'p050.json' }) });
+test('a genuinely different plot passes; a plot is not compared with its own slot', (t) => {
+  const { dir, plots: [first] } = plotFixtures(t);
+  const r = checkPlot(JSON.stringify(tower()), { expectedId: 'p050', existing: loadFingerprints(dir, { skipName: 'p050.json' }) });
   assert.equal(r.ok, true, r.errors.join('; '));
   // p001 checked as itself (same slot path) is not a copy of itself
-  const self = checkPlot(readFileSync(join(PLOTS, 'p001.json'), 'utf8'), { expectedId: 'p001', existing: loadFingerprints(PLOTS, { skipName: 'p001.json' }) });
+  const self = checkPlot(JSON.stringify(first), { expectedId: 'p001', existing: loadFingerprints(dir, { skipName: 'p001.json' }) });
   assert.equal(self.ok, true, self.errors.join('; '));
 });
 
@@ -258,12 +282,13 @@ function runPlotStep({ gate, submission, existingDir, args }) {
 
 const addGate = (id) => ({ kind: 'add', path: `plots/${id}.json`, item_id: id, file: 'submission.json' });
 
-test('the plot step rejects a recoloured copy of a merged plot and accepts an original', () => {
-  const copy = runPlotStep({ gate: addGate('p099'), submission: JSON.stringify(disguise(readPlot('p003.json'), 'p099')), existingDir: PLOTS });
+test('the plot step rejects a recoloured copy of a merged plot and accepts an original', (t) => {
+  const { dir, plots: [, , third] } = plotFixtures(t);
+  const copy = runPlotStep({ gate: addGate('p099'), submission: JSON.stringify(disguise(third, 'p099')), existingDir: dir });
   assert.notEqual(copy.r.status, 0, copy.r.stdout);
   assert.match(copy.r.stdout, /^REJECTED: this plot has the same shapes as plots\/p003\.json; build your own tower$/m);
   assert.equal(copy.verdict.accepted, false);
-  const own = runPlotStep({ gate: addGate('p050'), submission: JSON.stringify(tower()), existingDir: PLOTS });
+  const own = runPlotStep({ gate: addGate('p050'), submission: JSON.stringify(tower()), existingDir: dir });
   assert.equal(own.r.status, 0, own.r.stdout);
   assert.equal(own.verdict.accepted, true);
 });
@@ -277,9 +302,10 @@ test('the plot step fails closed when --existing is missing or unreadable for an
   assert.match(gone.r.stdout, /^REJECTED: .*existing plots/m);
 });
 
-test('a removal is unaffected: no file and no comparison, with or without --existing', () => {
+test('a removal is unaffected: no file and no comparison, with or without --existing', (t) => {
+  const { dir } = plotFixtures(t);
   const gate = { kind: 'remove', path: 'plots/p001.json', item_id: 'p001' };
-  for (const args of [[], ['--existing', PLOTS]]) {
+  for (const args of [[], ['--existing', dir]]) {
     const { r, verdict } = runPlotStep({ gate, args });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /^ACCEPTED: removal of plots\/p001\.json by the desk$/m);
@@ -287,40 +313,40 @@ test('a removal is unaffected: no file and no comparison, with or without --exis
   }
 });
 
-// local.mjs in a throwaway copy of the repository, so the real plots/ is never touched.
-function localCheck(name, text) {
-  const root = mkdtempSync(join(tmpdir(), 'desk-localrepo-'));
+// Run local.mjs in a throwaway checkout with only fixture plots.
+function localCheck(merged, submission) {
+  // Node resolves the CLI module path through symlinks, including macOS's /var.
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'desk-localrepo-'));
   try {
     cpSync(join(ROOT, 'tools', 'desk-check'), join(root, 'tools', 'desk-check'), { recursive: true });
     mkdirSync(join(root, 'desk'));
     cpSync(join(ROOT, 'desk', 'project.json'), join(root, 'desk', 'project.json'));
-    mkdirSync(join(root, 'plots'));
-    for (const f of plotFiles) cpSync(join(PLOTS, f), join(root, 'plots', f));
-    writeFileSync(join(root, 'plots', name), text);
-    return spawnSync(process.execPath, [join(root, 'tools', 'desk-check', 'local.mjs'), join(root, 'plots', name)], { env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR ?? tmpdir() }, encoding: 'utf8' });
+    const plots = join(root, 'plots');
+    mkdirSync(plots);
+    writePlots(plots, merged);
+    writePlots(plots, [submission]);
+    return spawnSync(process.execPath, [join(root, 'tools', 'desk-check', 'local.mjs'), join(plots, `${submission.id}.json`)], { env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR ?? tmpdir() }, encoding: 'utf8' });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 test('local.mjs rejects a copy of a plot in the checkout and accepts an original', () => {
-  const copy = localCheck('p099.json', JSON.stringify(disguise(readPlot('p002.json'), 'p099')));
+  const merged = mergedPlots();
+  const [first, second] = merged;
+  const copy = localCheck(merged, disguise(second, 'p099'));
   assert.notEqual(copy.status, 0, copy.stdout);
   assert.match(copy.stdout, /^REJECTED: this plot has the same shapes as plots\/p002\.json; build your own tower$/m);
-  const own = localCheck('p050.json', JSON.stringify(tower()));
+  const own = localCheck(merged, tower());
   assert.equal(own.status, 0, own.stdout + own.stderr);
   assert.match(own.stdout, /^ACCEPTED: /m);
   // an existing plot checked in its own slot is not a copy of itself
-  const self = localCheck('p001.json', readFileSync(join(PLOTS, 'p001.json'), 'utf8'));
+  const self = localCheck(merged, first);
   assert.equal(self.status, 0, self.stdout + self.stderr);
 });
 
-test('a symlink among the existing plots is not followed', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'desk-existing-'));
-  try {
-    symlinkSync(join(PLOTS, 'p001.json'), join(dir, 'p001.json'));
-    assert.deepEqual(loadFingerprints(dir), []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('a symlink among the existing plots is not followed', (t) => {
+  const { dir } = plotFixtures(t);
+  symlinkSync('p001.json', join(dir, 'p004.json'));
+  assert.deepEqual(loadFingerprints(dir).map((entry) => entry.name), ['p001.json', 'p002.json', 'p003.json']);
 });
