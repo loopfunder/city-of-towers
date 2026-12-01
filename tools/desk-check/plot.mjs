@@ -204,6 +204,17 @@ function main() {
   const out = values.out ? resolve(values.out) : null;
   if (values.gate) {
     const gate = JSON.parse(readFileSync(values.gate, 'utf8'));
+    if (gate.kind === 'remove') {
+      // The gate proved this is the desk deleting one slot file. There is no
+      // file to check, and nothing from the pull request is read here.
+      if (typeof gate.path !== 'string' || typeof gate.item_id !== 'string') {
+        process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'gate.json for a removal has no path or item id' }));
+      }
+      const what = `removal of ${safeText(gate.path, 200)} by the desk`;
+      summary(`### desk-check: ${what} accepted`);
+      process.exit(finish(out, { stage: 'plot', kind: 'remove', accepted: true, item_id: gate.item_id, summary: what }));
+    }
+    if (gate.kind !== 'add') process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'gate.json has an unknown kind' }));
     file = join(dirname(values.gate), gate.file);
     itemId = gate.item_id;
   } else {

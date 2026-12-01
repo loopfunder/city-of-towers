@@ -71,6 +71,13 @@ test('desk-check.yml: trigger, base checkout, gate, verdict', () => {
   assert.ok(!/git[^\n]* config /.test(text), 'no git config writes');
   assert.match(text, /diff --name-status -z --no-renames HEAD\^1 HEAD/);
   assert.match(text, /PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}/);
+  // the four facts a removal is judged on reach the gate through env only
+  assert.match(text, /PR_AUTHOR_ID: \$\{\{ github\.event\.pull_request\.user\.id \}\}/);
+  assert.match(text, /PR_HEAD_REPO: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name \}\}/);
+  assert.match(text, /PR_BASE_REPO: \$\{\{ github\.repository \}\}/);
+  assert.match(text, /PR_HEAD_REF: \$\{\{ github\.event\.pull_request\.head\.ref \}\}/);
+  // the plot step runs only after the gate passed, the verdict step always, and nothing skips the verdict
+  assert.ok(!/continue-on-error/.test(text), 'no step may continue on error');
   assert.match(text, /node base\/tools\/desk-check\/gate\.mjs/);
   assert.match(text, /if: always\(\)\n\s+run: node base\/tools\/desk-check\/final\.mjs/);
   assert.ok(!/actions\/checkout@v\d+\n(?:(?!- ).*\n)*?\s+ref: \$\{\{ github\.event\.pull_request\.head/.test(text), 'never check out the head');

@@ -10,6 +10,15 @@
 #     inside run:;
 #   - the last step fails unless the plot check wrote an accepted verdict, so
 #     a green desk-check means accepted.
+#
+# Removals: the one other change accepted is the desk deleting exactly one
+# slot file. The gate accepts it only when the pull request author's user id
+# equals desk_bot_id in the BASE commit's desk/project.json (the desk's GitHub
+# App), the head repository is this repository, and the head branch is named
+# desk/remove-<item>. Those four facts come from the event payload through
+# env: only; the gate checks the shape of each before comparing and treats
+# all of them as untrusted. A removal reads no file content; the plot step
+# then writes the accepted verdict for it, and the last step is unchanged.
 name: desk-check
 
 on:
@@ -73,9 +82,13 @@ jobs:
           git -C "$RUNNER_TEMP/pr.git" symbolic-ref HEAD refs/heads/main
           git -C "$RUNNER_TEMP/pr.git" diff --name-status -z --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/scratch/name-status.z"
 
-      - name: Gate (exactly one new file, in a slot) and extract it as data
+      - name: Gate (one new file in a slot, or one removal by the desk) and extract it as data
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.repository }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           echo "::stop-commands::$(openssl rand -hex 16)"
           node base/tools/desk-check/gate.mjs \
@@ -84,7 +97,7 @@ jobs:
             --project base/desk/project.json \
             --out "$RUNNER_TEMP/scratch"
 
-      - name: Check the plot (parse, schema, bounds, budget; no rendering)
+      - name: Check the plot (parse, schema, bounds, budget; no rendering; a removal has none)
         run: |
           echo "::stop-commands::$(openssl rand -hex 16)"
           node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --out "$RUNNER_TEMP/scratch"

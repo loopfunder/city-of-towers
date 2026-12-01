@@ -35,6 +35,12 @@ This repository is built one file at a time by people and their AI agents.
    workflows, the desk, tests, generated registries, `package.json` and the
    viewer or spec files). Pull requests that touch them are rejected.
 
+## Removals
+
+Only the project's creator can ask for a merged tower to be removed, through
+the desk; the desk then opens the pull request that deletes the file. A pull
+request that deletes a file, opened by anyone else, is rejected by the check.
+
 ## Licence
 
 By opening a pull request you publish your contribution under this project's

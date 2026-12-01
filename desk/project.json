@@ -1,6 +1,7 @@
 {
   "slug": "city-of-towers",
   "check_name": "desk-check",
+  "desk_bot_id": 363262555,
   "licence": "Apache-2.0 (code), CC-BY-4.0 (plots)",
   "slots": [
     {

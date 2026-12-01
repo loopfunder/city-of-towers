@@ -6,7 +6,9 @@
 //   node tools/registry/build-plots-index.mjs --check   exit 1 if it would change
 //
 // Author: the GitHub handle of whoever added the file, taken from the commit
-// that added it (git log --diff-filter=A). With squash merges made through the
+// that added it (git log --diff-filter=A). A plot can be removed by the desk and
+// added again later, so the credit comes from the most recent addition: the
+// file as it exists now. With squash merges made through the
 // GitHub API that commit's author is the pull request author; the handle is
 // read from the noreply e-mail when present, otherwise the author name is used
 // if it looks like a handle.
@@ -44,13 +46,14 @@ export function authorFrom({ email, name, message }) {
   return handleFrom({ email, name });
 }
 
-// git log output, one record per adding commit ("e-mail NUL name NUL message RS"), newest first.
-// The oldest commit that added the file is the last record.
+// git log output, one record per adding commit ("e-mail NUL name NUL message RS"), newest first
+// (--topo-order: a commit is listed before its ancestors whatever its date says). The commit that
+// added the file as it exists now is the first record.
 export function parseLog(out) {
   const records = String(out).split('\x1e').map((r) => r.replace(/^\n/, '')).filter((r) => r.trim());
-  const last = records[records.length - 1];
-  if (!last) return {};
-  const [email, name, message] = last.split('\0');
+  const newest = records[0];
+  if (!newest) return {};
+  const [email, name, message] = newest.split('\0');
   return { email, name, message };
 }
 
@@ -75,9 +78,9 @@ export function serialize(index) {
   return `${JSON.stringify(index, null, 2)}\n`;
 }
 
-function addedBy(file) {
+export function addedBy(file, cwd = ROOT) {
   try {
-    return parseLog(execFileSync('git', ['log', '--diff-filter=A', '--format=%ae%x00%an%x00%B%x1e', '--', `plots/${file}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString());
+    return parseLog(execFileSync('git', ['log', '--topo-order', '--diff-filter=A', '--format=%ae%x00%an%x00%B%x1e', '--', `plots/${file}`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString());
   } catch {
     return {};
   }

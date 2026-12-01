@@ -7,13 +7,20 @@
 // whitelist, a regular 100644 blob, valid UTF-8, under the slot's max_bytes,
 // not present on base, and a pull request title equal to the item id.
 //
+// The one other accepted shape is a removal by the desk: exactly one changed
+// path, status D, a slot file present on base; the pull request opened by the
+// user whose id is desk_bot_id in BASE's desk/project.json; the head branch in
+// this same repository and named desk/remove-<item>. No file content is read.
+//
 // CI usage (see .github/workflows/desk-check.yml):
-//   PR_TITLE="..." node base/tools/desk-check/gate.mjs \
+//   PR_TITLE="..." PR_AUTHOR_ID="..." PR_HEAD_REPO="..." PR_BASE_REPO="..." \
+//   PR_HEAD_REF="..." node base/tools/desk-check/gate.mjs \
 //     --repo pr.git --name-status scratch/name-status.z \
 //     --project base/desk/project.json --out scratch
 //
-// On success it writes scratch/gate.json and scratch/submission<.ext> (a
-// fixed name; the attacker-chosen path is never used as a file name here).
+// On success it writes scratch/gate.json with kind "add" or "remove"; for an
+// add also scratch/submission<.ext> (a fixed name; the attacker-chosen path is
+// never used as a file name here).
 // On failure it prints one line "REJECTED: <reason>", writes
 // scratch/verdict.json and exits 1.
 import { execFileSync } from 'node:child_process';
@@ -44,12 +51,45 @@ export function parseNameStatusZ(raw) {
 
 const reject = (reason) => ({ ok: false, reason });
 
+// Shapes of the four pull request facts (all untrusted strings from env).
+const USER_ID_RE = /^[1-9][0-9]{0,19}$/;
+const REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const REMOVE_REF_RE = /^desk\/remove-[a-z0-9-]{1,80}$/;
+
+// Returns null when the pull request provably comes from the desk, otherwise a
+// one-line reason. Each value is checked for shape before it is compared.
+export function checkRemover(project, pr) {
+  const { authorId, headRepo, baseRepo, headRef } = pr ?? {};
+  if (project.desk_bot_id === undefined) return 'removals are not enabled: desk/project.json on the base branch has no desk_bot_id';
+  if (typeof authorId !== 'string' || !USER_ID_RE.test(authorId)) return 'a removal needs the pull request author id, and it is missing or malformed';
+  if (authorId !== String(project.desk_bot_id)) return `a removal must be opened by the desk; pull request author id ${authorId} is not desk_bot_id`;
+  if (typeof baseRepo !== 'string' || !REPO_RE.test(baseRepo)) return 'a removal needs the base repository name, and it is missing or malformed';
+  if (typeof headRepo !== 'string' || !REPO_RE.test(headRepo)) return 'a removal needs the head repository name, and it is missing or malformed (a deleted fork?)';
+  if (headRepo !== baseRepo) return `a removal must come from a branch of this repository, not from the head repository ${headRepo}`;
+  if (typeof headRef !== 'string' || !REMOVE_REF_RE.test(headRef)) return 'a removal must come from a branch named desk/remove-<item> (lower-case letters, digits and -)';
+  return null;
+}
+
+function evaluateRemoval({ project, path, pr, git }) {
+  const unsafe = isSafePath(path);
+  if (unsafe) return reject(`bad path: ${unsafe}`);
+  if (isProtected(project, path)) return reject(`path ${path} is protected`);
+  const match = matchSlot(project, path);
+  if (!match) return reject(`a removal may delete only a slot file; path ${path} is not a slot this project accepts`);
+  const notDesk = checkRemover(project, pr);
+  if (notDesk) return reject(notDesk);
+  if (!git.existsOnBase(path)) return reject(`path ${path} is not on the base branch`);
+  if (git.entryAt(path)) return reject(`path ${path} is still in the merge commit`);
+  return { ok: true, kind: 'remove', path, itemId: match.itemId, slot: match.slot, groups: match.groups };
+}
+
 // Pure decision. `git` answers read-only questions about the merge commit:
 //   entryAt(path) -> { mode, type, oid } | null   (tree entry at the merge commit)
 //   existsOnBase(path) -> boolean                  (path present on the base side)
 //   size(oid) -> number
 //   read(oid) -> Buffer
-export function evaluateGate({ project, nameStatus, title, git }) {
+//   pr: { authorId, headRepo, baseRepo, headRef }  (untrusted strings; used only for a removal)
+export function evaluateGate({ project, nameStatus, title, pr, git }) {
   let changes;
   try {
     changes = parseNameStatusZ(nameStatus);
@@ -57,8 +97,11 @@ export function evaluateGate({ project, nameStatus, title, git }) {
     return reject(`could not read the change list (${e.message})`);
   }
   if (changes.length === 0) return reject('the pull request changes no files');
+  const deletes = changes.filter((c) => c.status === 'D').length;
+  if (deletes > 0 && changes.length !== 1) return reject(`a removal must delete exactly one file and change nothing else (found ${changes.length} changed files)`);
   if (changes.length !== 1) return reject(`the pull request must change exactly one file (found ${changes.length})`);
   const [{ status, path }] = changes;
+  if (status === 'D') return evaluateRemoval({ project, path, pr, git });
   if (status !== 'A') return reject(`the file must be added, not changed (git status ${status})`);
 
   const unsafe = isSafePath(path);
@@ -84,7 +127,7 @@ export function evaluateGate({ project, nameStatus, title, git }) {
   const decoded = decodeUtf8(bytes);
   if (decoded.reason) return reject(decoded.reason);
 
-  return { ok: true, path, itemId: match.itemId, slot: match.slot, groups: match.groups, bytes };
+  return { ok: true, kind: 'add', path, itemId: match.itemId, slot: match.slot, groups: match.groups, bytes };
 }
 
 // Read-only git plumbing against a git dir holding the merge commit at HEAD.
@@ -133,6 +176,12 @@ function main() {
       project,
       nameStatus: readFileSync(values['name-status'], 'latin1'),
       title: process.env.PR_TITLE,
+      pr: {
+        authorId: process.env.PR_AUTHOR_ID,
+        headRepo: process.env.PR_HEAD_REPO,
+        baseRepo: process.env.PR_BASE_REPO,
+        headRef: process.env.PR_HEAD_REF,
+      },
       git: gitLookup(values.repo),
     });
   } catch (e) {
@@ -140,10 +189,16 @@ function main() {
   }
   if (!result.ok) fail(result.reason);
 
+  if (result.kind === 'remove') {
+    writeJson(out, 'gate.json', { kind: 'remove', path: result.path, item_id: result.itemId, groups: result.groups });
+    console.log(`GATE OK: removal of ${result.path} -> ${result.itemId}`);
+    return;
+  }
   const ext = extname(result.path); // from a whitelisted, slot-matched path
   const submission = `submission${ext}`;
   writeFileSync(join(out, submission), result.bytes);
   writeJson(out, 'gate.json', {
+    kind: 'add',
     path: result.path,
     item_id: result.itemId,
     groups: result.groups,

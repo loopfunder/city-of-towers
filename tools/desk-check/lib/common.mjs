@@ -9,7 +9,7 @@ export const HANDLE_RE = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/;
 // Conservative whitelist for any path a pull request may add.
 export const PATH_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 
-const PROJECT_KEYS = new Set(['slug', 'check_name', 'slots', 'protected', 'licence', 'note']);
+const PROJECT_KEYS = new Set(['slug', 'check_name', 'slots', 'protected', 'licence', 'note', 'desk_bot_id']);
 const SLOT_KEYS = new Set(['pattern', 'item_id', 'max_bytes', 'description']);
 
 export function loadProject(path) {
@@ -34,6 +34,10 @@ export function validateProject(project) {
     if (!Number.isInteger(slot.max_bytes) || slot.max_bytes < 1 || slot.max_bytes > 1048576) throw new Error('project.json: slot max_bytes must be 1..1048576');
   }
   if (!Array.isArray(project.protected) || !project.protected.every((g) => typeof g === 'string')) throw new Error('project.json: protected must be a list of globs');
+  // The GitHub user id of the desk's App. Only it may open a removal; without it no removal passes.
+  if (project.desk_bot_id !== undefined && !(Number.isSafeInteger(project.desk_bot_id) && project.desk_bot_id > 0)) {
+    throw new Error('project.json: desk_bot_id must be a positive integer');
+  }
 }
 
 // Returns null when the path is safe, otherwise a one-line reason.

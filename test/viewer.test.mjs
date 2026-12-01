@@ -237,9 +237,9 @@ test('a Builder line from anyone but the desk App is ignored (spoofing), and a m
   assert.ok(index.plots.every((p) => p.author === 'mallory'));
 });
 
-test('the git log is read as e-mail, name and message, and the oldest adding commit wins', () => {
+test('the git log is read as e-mail, name and message, and the newest adding commit wins (a plot removed and added again)', () => {
   const out = `${DESK_BOT}\0loopfunder-desk[bot]\0p004 (#12)\n\nBuilder: ~bob\n\x1e\n99+alice@users.noreply.github.com\0Alice\0p004 first\n\x1e\n`;
-  assert.deepEqual(parseLog(out), { email: '99+alice@users.noreply.github.com', name: 'Alice', message: 'p004 first\n' });
+  assert.deepEqual(parseLog(out), { email: DESK_BOT, name: 'loopfunder-desk[bot]', message: 'p004 (#12)\n\nBuilder: ~bob\n' });
   assert.deepEqual(parseLog(`${DESK_BOT}\0loopfunder-desk[bot]\0p004 (#12)\n\nBuilder: ~bob\n\x1e\n`), { email: DESK_BOT, name: 'loopfunder-desk[bot]', message: 'p004 (#12)\n\nBuilder: ~bob\n' });
   assert.deepEqual(parseLog(''), {});
 });
