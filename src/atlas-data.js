@@ -35,5 +35,5 @@ export async function loadAtlas() {
   );
   const world = describeWorld(index, files);
   const pieces = world.plots.filter((plot) => plot.meshes.length);
-  return { world, pieces, missing: index.plots.length - pieces.length };
+  return { world, pieces, openSlots: index.openSlots ?? [], missing: index.plots.length - pieces.length };
 }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 152" role="img"><title>Kite signal · p030 · starter</title><rect width="240" height="152" fill="#eeede1"/>
+    <defs><pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#b8c6b7"/></pattern></defs>
+    <g font-family="monospace" fill="#294b41"><text x="14" y="25" font-size="17">p030</text>
+    <rect x="15" y="40" width="60" height="50" fill="url(#grid)"/><rect x="40" y="50" width="5" height="5" fill="#924318"/>
+    <text x="14" y="110" font-size="12">R3 · C6</text><text x="14" y="134" font-size="16">starter</text></g>
+    <g transform="translate(90 4) scale(1.38)" stroke="#3f6558" stroke-width="1.3" stroke-linejoin="round"><path d="M5 96V80L19 70L32 80V96Z M42 95L48 19H52L57 95Z M33 35H67L65 40H33Z M46 22L56 14L65 22L55 30Z" fill="#d6dfcf"/>
+    <path d="M1 97H82" stroke="#738777"/></g></svg>

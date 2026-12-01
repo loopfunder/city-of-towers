@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 152" role="img"><title>Thread exchange · p026 · showcase</title><rect width="240" height="152" fill="#eeede1"/>
+    <defs><pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#b8c6b7"/></pattern></defs>
+    <g font-family="monospace" fill="#294b41"><text x="14" y="25" font-size="17">p026</text>
+    <rect x="15" y="40" width="60" height="50" fill="url(#grid)"/><rect x="20" y="50" width="5" height="5" fill="#924318"/>
+    <text x="14" y="110" font-size="12">R3 · C2</text><text x="14" y="134" font-size="16">showcase</text></g>
+    <g transform="translate(90 4) scale(1.38)" stroke="#3f6558" stroke-width="1.3" stroke-linejoin="round"><path d="M8 96V34H24V96Z M50 96V23H69V96Z M24 49H50V60H24Z M30 92Q34 79 38 92Z" fill="#d6dfcf"/>
+    <path d="M1 97H82" stroke="#738777"/></g></svg>

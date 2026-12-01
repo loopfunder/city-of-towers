@@ -13,7 +13,7 @@ every tower's light comes on. One rule ties it together:
 
 > **Every plot carries a tower. Every tower carries a light.**
 
-## The two checked rules
+## Tower and light
 
 The checker (`tools/desk-check/plot.mjs`) rejects a plot that breaks either:
 
@@ -22,7 +22,9 @@ The checker (`tools/desk-check/plot.mjs`) rejects a plot that breaks either:
    `#000000`, and its top is at **20 m or higher**. The highest lit part is the
    plot's lantern: at night the viewer puts a soft halo of its colour there.
 
-## Advice (reviewed by the creator, not by the machine)
+Each commission also has measurable requirements for the working buildings, levels and placement. [Contribution quality](QUALITY.md)
+
+## Studio advice
 
 - Stand the tower on a plinth or paving. Keep about 2 m clear of the plot
   edge: everything inside -13..13.
@@ -41,8 +43,7 @@ this; start from one of them.
 
 ## The palette
 
-A recommendation, not a rule. One colour of your own is welcome; a plot in
-colours that fight the rest of the city may be declined.
+Use these colours to tie your plot to its neighbours. One colour of your own is welcome.
 
 | group | name | hex | for |
 |---|---|---|---|

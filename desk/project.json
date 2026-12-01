@@ -29,6 +29,8 @@
     "LICENSE",
     "LICENSE-PLOTS",
     "NOTICE",
-    ".gitignore"
+    ".gitignore",
+    "thumbs/**",
+    "QUALITY_REPORT.md"
   ]
 }

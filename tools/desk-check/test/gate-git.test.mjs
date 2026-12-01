@@ -72,7 +72,11 @@ function runRest({ root, scratch }, gateStatus, existing) {
   const base = join(root, 'base-plots');
   mkdirSync(base, { recursive: true });
   for (const [name, text] of Object.entries(existing ?? { 'p001.json': '{"id":"p001"}' })) writeFileSync(join(base, name), text);
-  const plot = gateStatus === 0 ? spawnSync(process.execPath, [PLOT, '--gate', join(scratch, 'gate.json'), '--existing', base, '--out', scratch], opts) : null;
+  const specs = join(root,'desk/items');
+  mkdirSync(specs,{recursive:true});
+  writeFileSync(join(root,'desk/legacy.json'),'{}');
+  for (const id of ['p001','p002']) writeFileSync(join(specs,id+'.json'),JSON.stringify({item_id:id,spec:{quality:{parts:28,forms:10,levels:5,sites:3,distance:12}}}));
+  const plot = gateStatus === 0 ? spawnSync(process.execPath, [PLOT, '--gate', join(scratch, 'gate.json'), '--existing', base, '--specs', specs, '--out', scratch], opts) : null;
   const final = spawnSync(process.execPath, [FINAL, '--out', scratch, '--stage', 'plot'], opts);
   return { plot, final };
 }
@@ -248,16 +252,11 @@ test('real git: two deleted files, a deleted non-slot file, and a delete plus an
 });
 
 test('real git: an added plot passes end to end exactly as before, with the desk facts present or absent', { skip: !hasGit && 'git not installed' }, () => {
-  const plot = JSON.stringify({
-    id: 'p002',
-    title: 'Test tower',
-    primitives: [
-      { shape: 'box', size: [10, 30, 10], position: [0, 0, 0], color: '#aa8844' },
-      { shape: 'box', size: [2, 2, 2], position: [0, 30, 0], color: '#ffd89a', emissive: '#ffb84d' },
-    ],
-  });
+  const study = JSON.parse(readFileSync(new URL('../../../test/fixtures/quality/p021.json',import.meta.url)));
+  const plot = JSON.stringify({...study,id:'p002'});
+  const studyProject = {...withBot,slots:withBot.slots.map(slot=>({...slot,max_bytes:32768}))};
   for (const facts of [{}, deskEnv(), { PR_AUTHOR_ID: 'junk', PR_HEAD_REPO: 'mallory/fork', PR_BASE_REPO: '', PR_HEAD_REF: 'main' }]) {
-    const ctx = makeRepo((repo) => writeFileSync(join(repo, 'plots', 'p002.json'), plot), withBot);
+    const ctx = makeRepo((repo) => writeFileSync(join(repo, 'plots', 'p002.json'), plot), studyProject);
     try {
       const r = runGate(ctx, 'p002', facts);
       assert.equal(r.status, 0, r.stdout + r.stderr);

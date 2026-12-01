@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadProject, matchSlot, isSafePath, ITEM_ID_RE } from '../lib/common.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const ITEM_KEYS = ['item_id', 'title', 'brief', 'acceptance', 'slot_path', 'check_kind', 'points', 'depends_on'].sort();
+const ITEM_KEYS = ['item_id', 'title', 'brief', 'acceptance', 'slot_path', 'check_kind', 'points', 'depends_on', 'detail', 'spec'].sort();
 
 const project = loadProject(join(ROOT, 'desk', 'project.json'));
 const itemsDir = join(ROOT, 'desk', 'items');
@@ -50,4 +50,34 @@ for (const { file, item } of items) {
 test('slot paths are unique', () => {
   const paths = items.map((i) => i.item.slot_path);
   assert.equal(new Set(paths).size, paths.length);
+});
+
+const tiers = { starter: [1, 'light'], standard: [3, 'standard'], showcase: [6, 'heavy'] };
+
+test('every commission fits the desk detail contract and has a permanent preview URL', () => {
+  for (const { item } of items) {
+    const d = item.detail;
+    assert.ok(d, item.item_id);
+    assert.deepEqual(Object.keys(d).sort(), ['effort', 'needs', 'preview', 'summary', 'tier']);
+    assert.deepEqual(Object.keys(d.effort).sort(), ['minutes', 'model', 'why']);
+    assert.ok(d.summary.length >= 20 && d.summary.length <= 600);
+    assert.ok(Object.hasOwn(tiers, d.tier));
+    assert.deepEqual([item.points, d.effort.model], tiers[d.tier]);
+    assert.ok(Number.isInteger(d.effort.minutes) && d.effort.minutes >= 1 && d.effort.minutes <= 600);
+    assert.ok(d.effort.why.length > 0 && d.effort.why.length <= 200);
+    assert.ok(d.needs.length >= 1 && d.needs.length <= 8);
+    for (const line of [d.effort.why, ...d.needs]) assert.doesNotMatch(line, /[\r\n]/);
+    for (const line of d.needs) assert.ok(line.trim() && line.length <= 120);
+    assert.equal(d.preview, `thumbs/slot-${item.item_id}.svg`);
+    assert.ok(existsSync(join(ROOT, d.preview)));
+    const { parts, forms, levels, sites, distance } = item.spec.quality;
+    const expected = {
+      starter: [28, 10, 5, 3, 12],
+      standard: [30, 14, 7, 5, 16],
+      showcase: [44, 20, 10, 8, 22],
+    };
+    assert.deepEqual([parts, forms, levels, sites, distance], expected[d.tier]);
+    assert.equal(item.acceptance.startsWith(d.needs.join(' ')), true);
+  }
+  assert.equal(new Set(items.map(({ item }) => item.detail.summary)).size, items.length);
 });

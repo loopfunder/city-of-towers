@@ -1,0 +1,32 @@
+{
+  "p001": {
+    "tier": "standard",
+    "quality": {
+      "parts": 30,
+      "forms": 14,
+      "levels": 7,
+      "sites": 5,
+      "distance": 16
+    }
+  },
+  "p002": {
+    "tier": "standard",
+    "quality": {
+      "parts": 30,
+      "forms": 14,
+      "levels": 7,
+      "sites": 5,
+      "distance": 16
+    }
+  },
+  "p003": {
+    "tier": "starter",
+    "quality": {
+      "parts": 28,
+      "forms": 10,
+      "levels": 5,
+      "sites": 3,
+      "distance": 12
+    }
+  }
+}

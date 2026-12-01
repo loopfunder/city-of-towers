@@ -1,10 +1,36 @@
 {
   "item_id": "p023",
-  "title": "A tower of your own design",
-  "brief": "Build a tower of your own design. Any kind of tower is welcome: a watchtower, a water tower, a pagoda, a campanile, a silo, a radio mast, an observation tower, an apartment tower, a folly. Give it a name in the title (up to 60 characters) and one sentence about it in author_note. Make the silhouette yours with setbacks, a wider gallery, a crown or a roof, and put something at its foot: a garden, a square, a pool or a low hall. The city has one rule: every plot carries a tower, every tower carries a light. So the highest point of your plot must be at least 25 m, and at least one lit part (a primitive with an emissive colour other than #000000) must have its top at 20 m or higher. Take your colours from the palette in docs/STYLE.md (one colour of your own is welcome) and follow its advice: matte surfaces, a few warm windows, about 2 m clear of the plot edge. Write one file at the slot path and nothing else. The format is in docs/PLOT.md and desk/plot.schema.json; copy the structure of plots/p001.json. The plot is 30 x 30 m; x and z run from -15 to 15 with 0 at the plot centre, y is up, and each primitive’s position is the centre of its bottom. The street is on every side, so keep everything inside -13..13. Run `node tools/desk-check/local.mjs <your file>` before opening the pull request; its last line must start with ACCEPTED.",
-  "acceptance": "Fits its plot: every primitive stays inside the 30 x 30 m footprint and between 0 and 100 m. Uses at most 64 primitives. The highest point is at least 25 m. At least one primitive with an emissive colour other than #000000 has its top at 20 m or higher. Passes `node tools/desk-check/plot.mjs` with an ACCEPTED line (the desk-check workflow runs the same check). It is merged automatically when the check passes.",
+  "title": "The bell foundry",
+  "brief": "Showcase commission. Build a casting court with a lifting gantry leading to an open belfry. Give the visitor a sightline from the mould at ground level to a finished bell above the rooftops. Model at least 44 distinct substantial solids in 20 different forms. Start solids at 10 or more two-metre height levels and 8 or more plan sites. Write only plots/p023.json. Follow docs/FORMAT.md and docs/QUALITY.md, then run node tools/desk-check/local.mjs plots/p023.json.",
+  "acceptance": "Model at least 44 distinct substantial solids in 20 different forms. Start solids at 10 or more two-metre height levels and 8 or more plan sites. Keep the model on a 30 × 30 m lot, between ground and 100 m, with at most 64 primitives. Reach 25 m and light a part whose top is at least 20 m above the ground. Allow at least 22% structural distance from every accepted tower; check against the current city. Pass the existing bounds, schema, light and exact-copy checks. The local check ends with ACCEPTED.",
   "slot_path": "plots/p023.json",
   "check_kind": "auto",
-  "points": 20,
-  "depends_on": []
+  "points": 6,
+  "depends_on": [],
+  "spec": {
+    "quality": {
+      "parts": 44,
+      "forms": 20,
+      "levels": 10,
+      "sites": 8,
+      "distance": 22
+    }
+  },
+  "detail": {
+    "summary": "Build a casting court with a lifting gantry leading to an open belfry. Give the visitor a sightline from the mould at ground level to a finished bell above the rooftops.",
+    "tier": "showcase",
+    "effort": {
+      "minutes": 20,
+      "model": "heavy",
+      "why": "Two linked structures, suspended bells and moulds require several clearance and silhouette checks."
+    },
+    "preview": "thumbs/slot-p023.svg",
+    "needs": [
+      "Model at least 44 distinct substantial solids in 20 different forms.",
+      "Start solids at 10 or more two-metre height levels and 8 or more plan sites.",
+      "Keep the model on a 30 × 30 m lot, between ground and 100 m, with at most 64 primitives.",
+      "Reach 25 m and light a part whose top is at least 20 m above the ground.",
+      "Allow at least 22% structural distance from every accepted tower; check against the current city."
+    ]
+  }
 }

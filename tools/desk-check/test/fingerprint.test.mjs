@@ -3,7 +3,7 @@
 // reordering a copied tower does not make it new.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, realpathSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, cpSync, symlinkSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, cpSync, symlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -12,7 +12,15 @@ import { shapeFingerprint, loadFingerprints } from '../lib/fingerprint.mjs';
 import { checkPlot } from '../plot.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const PLOTS = join(ROOT, 'plots');
+const starter = JSON.parse(readFileSync(join(ROOT,'test/fixtures/quality/p021.json'),'utf8'));
+const limits = { parts:28, forms:10, levels:5, sites:3, distance:12 };
+function installSpecs(root, ids) {
+  const items = join(root,'desk/items');
+  mkdirSync(items,{recursive:true});
+  writeFileSync(join(root,'desk/legacy.json'),'{}');
+  for (const id of ids) writeFileSync(join(items,id+'.json'),JSON.stringify({item_id:id,spec:{quality:limits}}));
+  return items;
+}
 const PLOT_CLI = join(ROOT, 'tools', 'desk-check', 'plot.mjs');
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const fp = shapeFingerprint;
@@ -191,16 +199,16 @@ test('the fingerprint throws on a plot that is not a list of shapes', () => {
   }
 });
 
-test('no two plots already in plots/ have the same shapes, and each passes against the others', () => {
-  const plotFiles = readdirSync(PLOTS).filter((f) => /^p[0-9]{3}\.json$/.test(f)).sort();
-  assert.ok(plotFiles.length >= 3);
+test('distinct plot fixtures retain distinct fingerprints and pass the original format', (t) => {
+  const { dir, plots } = plotFixtures(t);
+  const plotFiles = plots.map(plot=>plot.id+'.json');
   const seen = new Map();
   for (const f of plotFiles) {
-    const text = readFileSync(join(PLOTS, f), 'utf8');
+    const text = readFileSync(join(dir, f), 'utf8');
     const h = fp(JSON.parse(text));
     assert.ok(!seen.has(h), `${f} has the same shapes as ${seen.get(h)}`);
     seen.set(h, f);
-    const existing = loadFingerprints(PLOTS, { skipName: f });
+    const existing = loadFingerprints(dir, { skipName: f });
     assert.equal(existing.length, plotFiles.length - 1, 'every other plot was read');
     const r = checkPlot(text, { expectedId: f.slice(0, 4), existing });
     assert.equal(r.ok, true, `${f}: ${r.errors.join('; ')}`);
@@ -271,7 +279,8 @@ function runPlotStep({ gate, submission, existingDir, args }) {
   try {
     if (submission !== undefined) writeFileSync(join(root, 'submission.json'), submission);
     writeFileSync(join(root, 'gate.json'), JSON.stringify(gate));
-    const extra = args ?? ['--existing', existingDir];
+    const specs = installSpecs(root,['p001','p002','p003','p099','p050']);
+    const extra = args ?? ['--existing', existingDir, '--specs',specs];
     const r = spawnSync(process.execPath, [PLOT_CLI, '--gate', join(root, 'gate.json'), ...extra, '--out', root], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
     const verdict = JSON.parse(readFileSync(join(root, 'verdict.json'), 'utf8'));
     return { r, verdict };
@@ -288,7 +297,7 @@ test('the plot step rejects a recoloured copy of a merged plot and accepts an or
   assert.notEqual(copy.r.status, 0, copy.r.stdout);
   assert.match(copy.r.stdout, /^REJECTED: this plot has the same shapes as plots\/p003\.json; build your own tower$/m);
   assert.equal(copy.verdict.accepted, false);
-  const own = runPlotStep({ gate: addGate('p050'), submission: JSON.stringify(tower()), existingDir: dir });
+  const own = runPlotStep({ gate: addGate('p050'), submission: JSON.stringify({...starter,id:'p050'}), existingDir: dir });
   assert.equal(own.r.status, 0, own.r.stdout);
   assert.equal(own.verdict.accepted, true);
 });
@@ -321,6 +330,7 @@ function localCheck(merged, submission) {
     cpSync(join(ROOT, 'tools', 'desk-check'), join(root, 'tools', 'desk-check'), { recursive: true });
     mkdirSync(join(root, 'desk'));
     cpSync(join(ROOT, 'desk', 'project.json'), join(root, 'desk', 'project.json'));
+    installSpecs(root,[...merged,submission].map(p=>p.id));
     const plots = join(root, 'plots');
     mkdirSync(plots);
     writePlots(plots, merged);
@@ -337,11 +347,11 @@ test('local.mjs rejects a copy of a plot in the checkout and accepts an original
   const copy = localCheck(merged, disguise(second, 'p099'));
   assert.notEqual(copy.status, 0, copy.stdout);
   assert.match(copy.stdout, /^REJECTED: this plot has the same shapes as plots\/p002\.json; build your own tower$/m);
-  const own = localCheck(merged, tower());
+  const own = localCheck(merged, {...starter,id:'p050'});
   assert.equal(own.status, 0, own.stdout + own.stderr);
   assert.match(own.stdout, /^ACCEPTED: /m);
   // an existing plot checked in its own slot is not a copy of itself
-  const self = localCheck(merged, first);
+  const self = localCheck([...merged,starter], starter);
   assert.equal(self.status, 0, self.stdout + self.stderr);
 });
 

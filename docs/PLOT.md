@@ -9,6 +9,8 @@ in `docs/STYLE.md`.
 
 ## Example
 
+This four-part sketch illustrates the file format. An accepted tower also has to meet its commission’s [quality floor](QUALITY.md).
+
 ```json
 {
   "id": "p004",

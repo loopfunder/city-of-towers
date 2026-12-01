@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readItems, writeThumbnails } from '../make-thumbs.mjs';
 import { credit, addedCredit } from './history.mjs';
 import { loadProject } from '../desk-check/lib/common.mjs';
 // Builds plots/index.json from the plot files and the git history. The file
@@ -31,7 +32,7 @@ export function authorFrom(record) {
 }
 
 // entries: [{ file: 'p001.json', text, email, name, message }] -> { index, skipped }
-export function buildPlotsIndex(entries) {
+export function buildPlotsIndex(entries, items = []) {
   const plots = [];
   const skipped = [];
   for (const e of [...entries].sort((a, b) => a.file.localeCompare(b.file))) {
@@ -44,7 +45,11 @@ export function buildPlotsIndex(entries) {
     const plot = JSON.parse(e.text);
     plots.push({ id, title: plot.title, author: authorFrom(e) ?? 'unknown', file: `plots/${e.file}`, primitives: plot.primitives.length });
   }
-  return { index: { version: 1, generated_by: 'tools/registry/build-plots-index.mjs', plots }, skipped };
+  const occupied = new Set(plots.map(plot => plot.id));
+  const openSlots = items.filter(item => !occupied.has(item.item_id)).map(({item_id, title, detail}) => ({
+    id: item_id, title, detail,
+  }));
+  return { index: { version: 1, generated_by: 'tools/registry/build-plots-index.mjs', plots, openSlots }, skipped };
 }
 
 export function serialize(index) {
@@ -59,7 +64,11 @@ export function main() {
   const dir = join(ROOT, 'plots');
   const files = readdirSync(dir).filter((f) => /^p[0-9]{3}\.json$/.test(f));
   const entries = files.map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8'), ...addedBy(file) }));
-  const { index, skipped } = buildPlotsIndex(entries);
+  const items = readItems(ROOT);
+  const { index, skipped } = buildPlotsIndex(entries, items);
+  const accepted = new Set(index.plots.map(plot => plot.id));
+  const plots = entries.filter(entry => accepted.has(entry.file.slice(0, -5))).map(entry => JSON.parse(entry.text));
+  writeThumbnails(plots, items, join(ROOT, 'thumbs'), process.argv.includes('--check'));
   for (const s of skipped) console.log(`skipped ${s.file}: ${s.reason}`);
   const next = serialize(index);
   const target = join(dir, 'index.json');

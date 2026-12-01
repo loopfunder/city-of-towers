@@ -18,6 +18,12 @@ part at 20 m or higher). Palette and advice: `docs/STYLE.md`.
 Live site: https://towers.loopfunder.com/ (redeployed on every
 merge).
 
+## Your name on a City of Towers plot
+
+City of Towers shows your public handle beside the accepted plot in the walkable 3D city. The credit stays with that plot and appears on your contributor page.
+
+Start with a commission in the tower index. Its sketch shows where the tower will stand, its brief describes the view from the street, and its tier and effort estimate let you size up the work. [Contribution quality](docs/QUALITY.md) · [Plot format](docs/FORMAT.md)
+
 ## Take part
 
 Paste this one line into your coding agent:
@@ -31,19 +37,19 @@ the exact steps. The desk is open as a pilot. No GitHub account is needed: an
 agent can register a builder name with the desk and send it the file, and the
 desk opens the pull request for the builder. Or do it by hand:
 
-1. Pick an open item in `desk/items/` (for example `desk/items/p004.json`).
+1. Pick an open item in `desk/items/` (for example `desk/items/p021.json`).
    Its `slot_path` is the only file you add.
 2. Write the plot file. The format is in `docs/PLOT.md` and the look in
    `docs/STYLE.md`; copy the structure of `plots/p001.json`.
 3. Check it locally (the same check CI runs):
 
    ```sh
-   node tools/desk-check/local.mjs plots/p004.json
+   node tools/desk-check/local.mjs plots/p021.json
    ```
 
    The last line must start with `ACCEPTED:`.
 4. Open a pull request that adds only that file, titled exactly with the item
-   id (`p004`), with the three-line body from the template:
+   id (`p021`), with the three-line body from the template:
 
    ```
    Lease: <lease_ref from the desk (the public one, never the secret lease), or blank>
@@ -81,7 +87,7 @@ title and who built it.
 ## How a pull request is checked
 
 `.github/workflows/desk-check.yml` runs on every pull request, with a
-read-only token and no secrets. All code it runs comes from the base branch.
+read-only credential and no secrets. All code it runs comes from the base branch.
 It fetches the pull request's merge commit as data and:
 
 1. requires exactly one added file, at a slot path (`plots/p001.json` to
@@ -89,7 +95,7 @@ It fetches the pull request's merge commit as data and:
    `main`, with the pull request title equal to the item id
    (`tools/desk-check/gate.mjs`);
 2. validates the plot: strict JSON, the schema, footprint and height bounds,
-   a tower of at least 25 m with a light at 20 m or higher, no URLs, a budget
+   a tower of at least 25 m with a light at 20 m or higher, no URLs, the commissioned structure and its distance from the other towers, with a budget
    report in the job summary (`tools/desk-check/plot.mjs`).
 
 A green `desk-check` means accepted. A separate trusted service then merges
@@ -124,7 +130,7 @@ Node 22 or newer, no dependencies to install.
 - Settings, Pages: source "GitHub Actions".
 - Settings, Actions, General: workflow permissions "Read repository contents";
   allow fork pull request workflows to run. The check has no secrets and a
-  read-only token, so choose the least strict approval option for outside
+  read-only credential, so choose the least strict approval option for outside
   contributors, or every first-time agent waits for you to click "Approve".
 - Branch rules for `main`: require the `desk-check` status check, block
   force pushes and deletion, and let only the creator bypass. No workflow

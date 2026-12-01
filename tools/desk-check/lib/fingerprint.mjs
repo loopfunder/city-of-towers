@@ -9,20 +9,21 @@
 // turn of a cylinder, cone or sphere; a half turn of a box or prism; a quarter
 // turn of a box with its width and depth swapped.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readBoundedFile } from './common.mjs';
 import { parseStrictJson } from './strict-json.mjs';
 
 const ARITY = { box: 3, cylinder: 3, cone: 2, sphere: 1, prism: 3 };
 const ROUND_SHAPES = new Set(['cylinder', 'cone', 'sphere']);
-const PLOT_FILE = /^p[0-9]{3}\.json$/;
+const PLOT_FILE = /^p(?:00[1-9]|0[1-9]\d|1[01]\d|120)\.json$/;
 const MAX_BYTES = 32768;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // Hundredths as an integer; -0 becomes 0.
 const hundredths = (v) => Math.round(v * 100) || 0;
 
-function canonicalPrimitive(p) {
+export function canonicalPrimitive(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('primitive is not an object');
   const { shape } = p;
   if (typeof shape !== 'string' || !Object.hasOwn(ARITY, shape)) throw new Error('unknown shape');
@@ -58,10 +59,12 @@ export function loadFingerprints(dir, { skipName } = {}) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isFile() || !PLOT_FILE.test(entry.name) || entry.name === skipName) continue;
     try {
-      const bytes = readFileSync(join(dir, entry.name));
-      if (bytes.length > MAX_BYTES) continue;
+      const bytes = readBoundedFile(join(dir, entry.name), MAX_BYTES);
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      out.push({ name: entry.name, fingerprint: shapeFingerprint(parseStrictJson(text, { maxDepth: 4, maxLength: MAX_BYTES })) });
+      const plot = parseStrictJson(text, { maxDepth: 4, maxLength: MAX_BYTES });
+      if (!Array.isArray(plot.primitives) || plot.primitives.length > 64) continue;
+      out.push({ name: entry.name, fingerprint: shapeFingerprint(plot), primitives: plot.primitives,
+        digest: createHash('sha256').update(bytes).digest('hex') });
     } catch {
       // not a readable plot: nothing to compare with
     }

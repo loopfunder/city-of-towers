@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 152" role="img"><title>Drawbridge house · p025 · standard</title><rect width="240" height="152" fill="#eeede1"/>
+    <defs><pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#b8c6b7"/></pattern></defs>
+    <g font-family="monospace" fill="#294b41"><text x="14" y="25" font-size="17">p025</text>
+    <rect x="15" y="40" width="60" height="50" fill="url(#grid)"/><rect x="15" y="50" width="5" height="5" fill="#924318"/>
+    <text x="14" y="110" font-size="12">R3 · C1</text><text x="14" y="134" font-size="16">standard</text></g>
+    <g transform="translate(90 4) scale(1.38)" stroke="#3f6558" stroke-width="1.3" stroke-linejoin="round"><path d="M7 96L36 52L41 57L15 96Z M36 95V27H61V95H56V34H43V95Z M60 48H71V62H60 M21 89H69" fill="#d6dfcf"/>
+    <path d="M1 97H82" stroke="#738777"/></g></svg>

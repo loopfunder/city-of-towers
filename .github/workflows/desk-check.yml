@@ -87,7 +87,7 @@ jobs:
           echo "::stop-commands::$stop"
           unset GITHUB_STEP_SUMMARY
           node base/tools/desk-check/receipt.mjs --project base/desk/project.json --out "$RUNNER_TEMP/scratch"
-          node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --existing base/plots --out "$RUNNER_TEMP/scratch"
+          node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --existing base/plots --specs base/desk/items --out "$RUNNER_TEMP/scratch"
           echo "::$stop::"
 
       - name: Verdict

@@ -1,12 +1,5 @@
-// An orthographic ink-and-colour study, drawn from the same meshes as the model.
-// Keep these small plates independent of WebGL so the index works on its own.
-export function elevation(plot) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'drawing';
-  canvas.width = 480;
-  canvas.height = 220;
-  canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d');
+// Shared orthographic survey projection for canvas studies and printed plates.
+export function projectedFaces(plot) {
   const faces = [];
   const angle = 0.53;
   const pitch = 0.23;
@@ -93,32 +86,5 @@ export function elevation(plot) {
       if (type === 'cylinder') face(rings.at(-1), 0);
     }
   }
-  faces.sort((a, b) => a.depth - b.depth);
-  let top = Infinity,
-    bottom = -Infinity,
-    left = Infinity,
-    right = -Infinity;
-  for (const { points } of faces)
-    for (const [x, y] of points) {
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-    }
-  const scale = Math.min(350 / (right - left), 188 / (bottom - top));
-  ctx.translate(240 - ((left + right) / 2) * scale, 203 - bottom * scale);
-  ctx.scale(scale, scale);
-  for (const { points, color, tone } of faces) {
-    ctx.beginPath();
-    for (const [x, y] of points) ctx.lineTo(x, y);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.fillStyle = 'rgba(29,48,42,' + tone + ')';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(38,49,39,.24)';
-    ctx.lineWidth = 0.5 / scale;
-    ctx.stroke();
-  }
-  return canvas;
+  return faces;
 }

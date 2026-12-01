@@ -15,7 +15,10 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parseStrictJson } from './lib/strict-json.mjs';
 import { finish, safeText, summary, decodeUtf8 } from './lib/common.mjs';
-import { shapeFingerprint, loadFingerprints } from './lib/fingerprint.mjs';
+import { shapeFingerprint } from './lib/fingerprint.mjs';
+
+import { survey, structuralDistance } from './lib/survey.mjs';
+import { plotPolicy } from './lib/plot-policy.mjs';
 
 export const LIMITS = Object.freeze({
   half: 15, // footprint is 30 x 30 m, centred on the plot origin
@@ -133,7 +136,7 @@ function checkText(name, value, max, required, errors) {
 // Returns { ok, errors: [one-line strings], budget }. `existing` is the list
 // from loadFingerprints(); a plot that passes every other rule is then
 // rejected if its shapes match one of them.
-export function checkPlot(text, { expectedId, existing } = {}) {
+export function checkPlot(text, { expectedId, existing, quality } = {}) {
   const errors = [];
   const done = (budget = null) => ({ ok: errors.length === 0, errors, budget });
   if (typeof text !== 'string') return errors.push('file is not text'), done();
@@ -192,7 +195,21 @@ export function checkPlot(text, { expectedId, existing } = {}) {
     const same = existing.find((e) => e.fingerprint === mine);
     if (same) errors.push(`this plot has the same shapes as plots/${safeText(same.name, 40)}; build your own tower`);
   }
-  return done({ primitives: prims.length, triangles, min: min.map(round), max: max.map(round), bytes: Buffer.byteLength(text, 'utf8') });
+  let measures;
+  if (!errors.length && quality) {
+    const profile = survey(prims);
+    measures = profile.measures;
+    const labels = { parts:'substantial placed parts', forms:'different forms', levels:'base elevations', sites:'plan sites' };
+    for (const [key,label] of Object.entries(labels)) {
+      if (measures[key] < quality[key]) errors.push(`${measures[key]} ${label}, this slot needs at least ${quality[key]} (add ${quality[key]-measures[key]})`);
+    }
+    for (const peer of existing ?? []) {
+      const score = structuralDistance(profile,survey(peer.primitives));
+      const limit = Math.max(quality.distance,peer.distance ?? 0);
+      if (score < limit) errors.push(`structural distance to ${peer.name} is ${score.toFixed(2)}%, needs ${limit}% (short by ${(limit-score).toFixed(2)} points); change the arrangement and dimensions`);
+    }
+  }
+  return done({ ...(measures ? { measures } : {}), primitives: prims.length, triangles, min: min.map(round), max: max.map(round), bytes: Buffer.byteLength(text, 'utf8') });
 }
 
 export function budgetMarkdown(itemId, r) {
@@ -211,7 +228,7 @@ export function budgetMarkdown(itemId, r) {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { gate: { type: 'string' }, out: { type: 'string' }, id: { type: 'string' }, existing: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { gate: { type: 'string' }, out: { type: 'string' }, id: { type: 'string' }, existing: { type: 'string' }, specs: { type: 'string' } } });
   let file, itemId, slotName;
   const out = values.out ? resolve(values.out) : null;
   if (values.gate) {
@@ -240,16 +257,17 @@ function main() {
     console.log('usage: node tools/desk-check/plot.mjs <plot.json> [--id p004]');
     process.exit(2);
   }
-  let existing;
-  if (values.existing) {
-    try {
-      existing = loadFingerprints(resolve(values.existing), { skipName: slotName });
-    } catch {
-      process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'could not read the folder of existing plots given with --existing' }));
-    }
-  }
+  const root = fileURLToPath(new URL('../../', import.meta.url));
   const decoded = decodeUtf8(readFileSync(file));
-  const r = decoded.reason ? { ok: false, errors: [decoded.reason], budget: null } : checkPlot(decoded.text, { expectedId: itemId, existing });
+  let policy;
+  try {
+    const catalog = values.existing ? resolve(values.existing) : join(root,'plots');
+    const items = values.specs ? resolve(values.specs) : join(root,'desk/items');
+    policy = plotPolicy({ items, catalog, itemId, skipName: slotName, text:decoded.text });
+  } catch (error) {
+    process.exit(finish(out, {stage:'plot',accepted:false,reason:'could not load existing plots or trusted plot requirements: '+safeText(error.message)}));
+  }
+  const r = decoded.reason ? { ok:false, errors:[decoded.reason], budget:null } : checkPlot(decoded.text,{ expectedId:itemId,...policy });
   summary(budgetMarkdown(itemId, r));
   for (const e of r.errors) console.log(`  - ${safeText(e)}`);
   if (r.budget) console.log(`  budget: ${r.budget.primitives} primitives, x ${r.budget.min[0]}..${r.budget.max[0]}, z ${r.budget.min[2]}..${r.budget.max[2]}, height ${r.budget.max[1]} m`);

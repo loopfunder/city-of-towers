@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 152" role="img"><title>Pigeon post · p036 · starter</title><rect width="240" height="152" fill="#eeede1"/>
+    <defs><pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#b8c6b7"/></pattern></defs>
+    <g font-family="monospace" fill="#294b41"><text x="14" y="25" font-size="17">p036</text>
+    <rect x="15" y="40" width="60" height="50" fill="url(#grid)"/><rect x="70" y="50" width="5" height="5" fill="#924318"/>
+    <text x="14" y="110" font-size="12">R3 · C12</text><text x="14" y="134" font-size="16">starter</text></g>
+    <g transform="translate(90 4) scale(1.38)" stroke="#3f6558" stroke-width="1.3" stroke-linejoin="round"><path d="M10 43L39 22L67 43Z M18 44H60V62H65V66H46L55 96H49L40 71L32 96H25L34 66H13V62H18Z M24 52H28 M36 52H40 M48 52H52" fill="#d6dfcf"/>
+    <path d="M1 97H82" stroke="#738777"/></g></svg>

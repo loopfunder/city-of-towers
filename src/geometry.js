@@ -220,7 +220,7 @@ export function describeWorld(index, plotsById) {
     const plot = plotsById[e.id];
     if (!plot || plot.id !== e.id) continue;
     const meshes = plotToMeshes(plot);
-    built.set(e.id, { ...e, center: plotCenter(e.id), meshes, lantern: lanternFor(meshes) });
+    built.set(e.id, { ...e, note: typeof plot.author_note === 'string' ? plot.author_note : '', center: plotCenter(e.id), meshes, lantern: lanternFor(meshes) });
   }
   const plots = [];
   for (let n = 1; n <= PLOT_COUNT; n++) {

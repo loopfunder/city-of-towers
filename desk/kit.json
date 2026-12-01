@@ -10,7 +10,7 @@
     "p002",
     "p003"
   ],
-  "specs": false,
+  "specs": true,
   "pages": [
     "index.html",
     "src",

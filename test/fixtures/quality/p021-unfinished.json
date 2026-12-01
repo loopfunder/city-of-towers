@@ -1,0 +1,11 @@
+{
+  "id": "p021",
+  "title": "Ferry hut",
+  "author_note": "A jetty beside a lit signal hut.",
+  "primitives": [
+    {"shape": "box", "size": [11, 0.7, 6], "position": [-4, 0, 0], "color": "#6b4a2f"},
+    {"shape": "box", "size": [5, 26, 5], "position": [4, 0, -2], "color": "#c9b48a"},
+    {"shape": "box", "size": [3, 2, 3], "position": [4, 26, -2], "color": "#2f4756", "emissive": "#ffb84d"},
+    {"shape": "prism", "size": [6, 2, 6], "position": [4, 28, -2], "color": "#5f9482"}
+  ]
+}
