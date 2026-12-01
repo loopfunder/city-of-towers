@@ -15,7 +15,7 @@ night the model goes dark and each tower's light comes on. The one rule:
 every plot carries a tower (at least 25 m), every tower carries a light (a lit
 part at 20 m or higher). Palette and advice: `docs/STYLE.md`.
 
-Live site: https://loopfunder.github.io/city-of-towers/ (redeployed on every
+Live site: https://towers.loopfunder.com/ (redeployed on every
 merge).
 
 ## Take part
