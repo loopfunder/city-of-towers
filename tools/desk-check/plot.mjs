@@ -3,14 +3,19 @@
 // file is ever executed or rendered here. The format is documented in
 // docs/PLOT.md and desk/plot.schema.json.
 //
-//   node tools/desk-check/plot.mjs plots/p004.json            (local)
-//   node base/tools/desk-check/plot.mjs --gate scratch/gate.json --out scratch   (CI)
+//   node tools/desk-check/plot.mjs plots/p004.json [--existing plots]          (local)
+//   node base/tools/desk-check/plot.mjs --gate scratch/gate.json --existing base/plots --out scratch   (CI)
+//
+// --existing is a folder of plots that are already merged (in CI the BASE
+// checkout's plots/, never anything from the pull request). An added plot
+// with the same shapes as one of them is rejected; see lib/fingerprint.mjs.
 import { readFileSync } from 'node:fs';
 import { join, dirname, basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parseStrictJson } from './lib/strict-json.mjs';
 import { finish, safeText, summary, decodeUtf8 } from './lib/common.mjs';
+import { shapeFingerprint, loadFingerprints } from './lib/fingerprint.mjs';
 
 export const LIMITS = Object.freeze({
   half: 15, // footprint is 30 x 30 m, centred on the plot origin
@@ -125,8 +130,10 @@ function checkText(name, value, max, required, errors) {
   if (BAD_CHARS.test(value)) return errors.push(`${name} contains control, invisible or bidi characters`);
 }
 
-// Returns { ok, errors: [one-line strings], budget }.
-export function checkPlot(text, { expectedId } = {}) {
+// Returns { ok, errors: [one-line strings], budget }. `existing` is the list
+// from loadFingerprints(); a plot that passes every other rule is then
+// rejected if its shapes match one of them.
+export function checkPlot(text, { expectedId, existing } = {}) {
   const errors = [];
   const done = (budget = null) => ({ ok: errors.length === 0, errors, budget });
   if (typeof text !== 'string') return errors.push('file is not text'), done();
@@ -180,6 +187,11 @@ export function checkPlot(text, { expectedId } = {}) {
   if (max[1] < LIMITS.minTower - EPS) errors.push(`every plot needs a tower: the highest point is ${Math.round(max[1] * 10) / 10} m, the minimum is ${LIMITS.minTower} m`);
   const lit = prims.some((p) => p.emissive !== undefined && p.emissive.toLowerCase() !== '#000000' && p.position[1] + extents(p).h >= LIMITS.minLight - EPS);
   if (!lit) errors.push(`every tower needs a light: add an emissive colour to a part whose top is ${LIMITS.minLight} m or higher`);
+  if (errors.length === 0 && Array.isArray(existing)) {
+    const mine = shapeFingerprint(plot);
+    const same = existing.find((e) => e.fingerprint === mine);
+    if (same) errors.push(`this plot has the same shapes as plots/${safeText(same.name, 40)}; build your own tower`);
+  }
   return done({ primitives: prims.length, triangles, min: min.map(round), max: max.map(round), bytes: Buffer.byteLength(text, 'utf8') });
 }
 
@@ -199,8 +211,8 @@ export function budgetMarkdown(itemId, r) {
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { gate: { type: 'string' }, out: { type: 'string' }, id: { type: 'string' } } });
-  let file, itemId;
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { gate: { type: 'string' }, out: { type: 'string' }, id: { type: 'string' }, existing: { type: 'string' } } });
+  let file, itemId, slotName;
   const out = values.out ? resolve(values.out) : null;
   if (values.gate) {
     const gate = JSON.parse(readFileSync(values.gate, 'utf8'));
@@ -215,18 +227,29 @@ function main() {
       process.exit(finish(out, { stage: 'plot', kind: 'remove', accepted: true, item_id: gate.item_id, summary: what }));
     }
     if (gate.kind !== 'add') process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'gate.json has an unknown kind' }));
+    if (!values.existing) process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'the plot step was called without --existing (the folder of plots already merged)' }));
     file = join(dirname(values.gate), gate.file);
     itemId = gate.item_id;
+    slotName = typeof gate.path === 'string' ? basename(gate.path) : undefined;
   } else {
     file = positionals[0];
     itemId = values.id ?? basename(file ?? '', '.json');
+    slotName = basename(file ?? '');
   }
   if (!file) {
     console.log('usage: node tools/desk-check/plot.mjs <plot.json> [--id p004]');
     process.exit(2);
   }
+  let existing;
+  if (values.existing) {
+    try {
+      existing = loadFingerprints(resolve(values.existing), { skipName: slotName });
+    } catch {
+      process.exit(finish(out, { stage: 'plot', accepted: false, reason: 'could not read the folder of existing plots given with --existing' }));
+    }
+  }
   const decoded = decodeUtf8(readFileSync(file));
-  const r = decoded.reason ? { ok: false, errors: [decoded.reason], budget: null } : checkPlot(decoded.text, { expectedId: itemId });
+  const r = decoded.reason ? { ok: false, errors: [decoded.reason], budget: null } : checkPlot(decoded.text, { expectedId: itemId, existing });
   summary(budgetMarkdown(itemId, r));
   for (const e of r.errors) console.log(`  - ${safeText(e)}`);
   if (r.budget) console.log(`  budget: ${r.budget.primitives} primitives, x ${r.budget.min[0]}..${r.budget.max[0]}, z ${r.budget.min[2]}..${r.budget.max[2]}, height ${r.budget.max[1]} m`);

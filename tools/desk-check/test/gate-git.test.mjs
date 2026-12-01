@@ -66,9 +66,13 @@ function runGate({ root, repo, scratch }, title, facts = {}) {
 
 // The two steps after the gate, as the workflow runs them: the plot step only
 // when the gate passed, the verdict step always.
-function runRest({ scratch }, gateStatus) {
+// The merged plots the plot step compares with stand in for base/plots.
+function runRest({ root, scratch }, gateStatus, existing) {
   const opts = { env: { PATH: process.env.PATH }, encoding: 'utf8' };
-  const plot = gateStatus === 0 ? spawnSync(process.execPath, [PLOT, '--gate', join(scratch, 'gate.json'), '--out', scratch], opts) : null;
+  const base = join(root, 'base-plots');
+  mkdirSync(base, { recursive: true });
+  for (const [name, text] of Object.entries(existing ?? { 'p001.json': '{"id":"p001"}' })) writeFileSync(join(base, name), text);
+  const plot = gateStatus === 0 ? spawnSync(process.execPath, [PLOT, '--gate', join(scratch, 'gate.json'), '--existing', base, '--out', scratch], opts) : null;
   const final = spawnSync(process.execPath, [FINAL, '--out', scratch, '--stage', 'plot'], opts);
   return { plot, final };
 }
@@ -270,6 +274,37 @@ test('real git: an added plot passes end to end exactly as before, with the desk
     } finally {
       rmSync(ctx.root, { recursive: true, force: true });
     }
+  }
+});
+
+test('real git: a renamed, recoloured copy of a merged plot passes the gate but fails the check', { skip: !hasGit && 'git not installed' }, () => {
+  const original = {
+    id: 'p001',
+    title: 'Original tower',
+    primitives: [
+      { shape: 'box', size: [10, 30, 10], position: [0, 0, 0], color: '#aa8844' },
+      { shape: 'box', size: [2, 2, 2], position: [0, 30, 0], color: '#ffd89a', emissive: '#ffb84d' },
+    ],
+  };
+  const copy = {
+    id: 'p002',
+    title: 'My tower',
+    primitives: [
+      { shape: 'box', size: [2, 2, 2], position: [0, 30, 0], color: '#000000', emissive: '#00ff00' },
+      { shape: 'box', size: [10, 30, 10], position: [0, 0, 0], color: '#123456' },
+    ],
+  };
+  const ctx = makeRepo((repo) => writeFileSync(join(repo, 'plots', 'p002.json'), JSON.stringify(copy)));
+  try {
+    const r = runGate(ctx, 'p002');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const { plot, final } = runRest(ctx, r.status, { 'p001.json': JSON.stringify(original) });
+    assert.notEqual(plot.status, 0, plot.stdout);
+    assert.match(plot.stdout, /^REJECTED: this plot has the same shapes as plots\/p001\.json; build your own tower$/m);
+    assert.notEqual(final.status, 0);
+    assert.match(final.stdout, /^REJECTED: this plot has the same shapes as plots\/p001\.json/m);
+  } finally {
+    rmSync(ctx.root, { recursive: true, force: true });
   }
 });
 

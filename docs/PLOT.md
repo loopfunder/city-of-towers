@@ -87,6 +87,10 @@ No other fields are allowed.
   `data:`, `javascript:` or `name.com`, including inside escaped strings.
 - Titles and notes may not contain control, zero-width or bidi characters.
 - `id` equals the file name. The file is UTF-8, at most 32768 bytes.
+- The shapes must be your own. A plot whose shapes (each primitive's shape,
+  size, position and rotation, to the centimetre, in any order) match a plot
+  already in `plots/` is rejected as a copy. Changing the title, the note, the
+  order or any colour, emissive or roughness does not make a copy new.
 
 ## Check your file
 

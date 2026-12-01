@@ -79,6 +79,11 @@ test('desk-check.yml: trigger, base checkout, gate, verdict', () => {
   // the plot step runs only after the gate passed, the verdict step always, and nothing skips the verdict
   assert.ok(!/continue-on-error/.test(text), 'no step may continue on error');
   assert.match(text, /node base\/tools\/desk-check\/gate\.mjs/);
+  // copies are compared only with plots already merged: a fixed path inside the
+  // base checkout, written in the workflow, never a value from the pull request
+  assert.match(text, /^\s+node base\/tools\/desk-check\/plot\.mjs --gate "\$RUNNER_TEMP\/scratch\/gate\.json" --existing base\/plots --out "\$RUNNER_TEMP\/scratch"$/m);
+  const existing = [...text.matchAll(/--existing(?:=|\s+)(\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(existing, ['base/plots'], 'exactly one --existing, and it is the literal base/plots');
   assert.match(text, /if: always\(\)\n\s+run: node base\/tools\/desk-check\/final\.mjs/);
   assert.ok(!/actions\/checkout@v\d+\n(?:(?!- ).*\n)*?\s+ref: \$\{\{ github\.event\.pull_request\.head/.test(text), 'never check out the head');
   // nothing runs from the pull request: every node invocation is under base/

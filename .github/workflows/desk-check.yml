@@ -9,7 +9,10 @@
 #   - attacker-controlled values reach scripts only through env:, never ${{ }}
 #     inside run:;
 #   - the last step fails unless the plot check wrote an accepted verdict, so
-#     a green desk-check means accepted.
+#     a green desk-check means accepted;
+#   - an added plot is compared for copied shapes only with plots already
+#     merged: --existing is the fixed path base/plots (the BASE checkout),
+#     never a value from the pull request.
 #
 # Removals: the one other change accepted is the desk deleting exactly one
 # slot file. The gate accepts it only when the pull request author's user id
@@ -97,10 +100,10 @@ jobs:
             --project base/desk/project.json \
             --out "$RUNNER_TEMP/scratch"
 
-      - name: Check the plot (parse, schema, bounds, budget; no rendering; a removal has none)
+      - name: Check the plot (parse, schema, bounds, budget, not a copy of a merged plot; no rendering; a removal has none)
         run: |
           echo "::stop-commands::$(openssl rand -hex 16)"
-          node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --out "$RUNNER_TEMP/scratch"
+          node base/tools/desk-check/plot.mjs --gate "$RUNNER_TEMP/scratch/gate.json" --existing base/plots --out "$RUNNER_TEMP/scratch"
 
       - name: Verdict
         if: always()
