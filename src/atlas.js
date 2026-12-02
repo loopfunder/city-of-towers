@@ -182,7 +182,7 @@ function details(slot) {
   return {
     tier: ['starter','standard','showcase'].includes(d.tier) ? d.tier : 'Tier unlisted',
     effort: Number.isFinite(minutes) && minutes > 0 ? minutes + ' min' +
-      (['light','standard','heavy'].includes(d.effort.model) ? ' · ' + d.effort.model + ' model' : '') : 'Effort unlisted',
+      (['light','standard','heavy'].includes(d.effort.model) ? ' · ' + d.effort.model + ' effort' : '') : 'Effort unlisted',
     preview: d.preview === 'thumbs/slot-' + slot.id + '.svg' ? './' + d.preview : './src/open-plot.svg',
     summary: d.summary || '',
     needs: Array.isArray(d.needs) ? d.needs : [],
