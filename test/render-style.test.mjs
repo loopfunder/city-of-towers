@@ -7,10 +7,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeWorld, gridBounds, plotCenter } from '../src/geometry.js';
 import {
-  SUN_DIR, FILL_DIR, RENDER_PALETTE, cardinalLuminance, materialProfile,
+  SUN_DIR, FILL_DIR, RIM_DIR, RENDER_PALETTE, cardinalLuminance, materialProfile,
   isGroundSlab, edgeColorRgb, plotBounds, computePlotFrame, shadowBoundsForPlots,
-  contactLayersForPlot,
+  contactLayersForPlot, materialClass, bevelRadius, BEVEL_MIN, roundedBoxData,
+  bevelRidgePoint, surfaceShade, CONTACT_FADE, groupByMaterial, standingBase,
 } from '../src/render-style.js';
+import { faceTone, projectedFaces } from '../src/elevation.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SEED_IDS = ['p001', 'p002', 'p003'];
@@ -163,4 +165,121 @@ test('render-style.js stays offline, static and free of DOM HTML injection', () 
   assert.ok(!/https?:\/\//.test(src));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(src));
   assert.ok(RENDER_PALETTE.day.exposure > 0.9 && RENDER_PALETTE.day.exposure < 1.3);
+});
+
+test('bevelled boxes keep the exact declared size and wind every triangle outward', () => {
+  for (const [w, h, d] of [[6, 30, 6], [25, 0.35, 25], [1.1, 2.4, 0.2], [0.5, 0.5, 0.5]]) {
+    const r = bevelRadius([w, h, d]);
+    const cuts = h > CONTACT_FADE * 1.5 ? [CONTACT_FADE / 2 - h / 2, CONTACT_FADE - h / 2] : [];
+    const { positions, normals, indices } = roundedBoxData(w, h, d, r, cuts);
+    const ext = [0, 1, 2].map((k) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = k; i < positions.length; i += 3) { lo = Math.min(lo, positions[i]); hi = Math.max(hi, positions[i]); }
+      return [lo, hi];
+    });
+    assert.deepEqual(ext.map(([lo, hi]) => Number((hi - lo).toFixed(9))), [w, h, d], `size of ${[w, h, d]}`);
+    for (let i = 0; i < normals.length; i += 3) assert.ok(Math.abs(Math.hypot(normals[i], normals[i + 1], normals[i + 2]) - 1) < 1e-9);
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]].map((i) => positions.slice(i * 3, i * 3 + 3));
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const area = Math.hypot(...n);
+      if (area < 1e-12) continue; // degenerate sliver on a zero-radius seam
+      const centre = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      assert.ok(n[0] * centre[0] + n[1] * centre[1] + n[2] * centre[2] > 0, 'outward winding');
+    }
+  }
+});
+
+test('bevel radius follows the smallest side, stays small, and leaves thin parts sharp', () => {
+  assert.equal(bevelRadius([1.1, 2.4, 0.2]), 0, 'window panes stay sharp');
+  assert.equal(bevelRadius([BEVEL_MIN - 0.01, 5, 5]), 0);
+  assert.ok(bevelRadius([0.5, 5, 5]) < bevelRadius([1, 5, 5]));
+  assert.ok(bevelRadius([25, 0.4, 25]) <= 0.4 * 0.15, 'slab round stays under 15% of its thickness');
+  assert.ok(bevelRadius([40, 40, 40]) <= 0.22, 'never a pillow');
+  // Crease lines sit on the round's ridge, inside the declared box.
+  const half = [3, 15, 3];
+  const p = bevelRidgePoint([3, 15, 3], half, 0.2);
+  assert.ok(p.every((v, k) => Math.abs(v) <= half[k] && Math.abs(v) > half[k] - 0.2));
+  assert.deepEqual(bevelRidgePoint([3, 15, 3], half, 0), [3, 15, 3]);
+  // A plain (unbevelled) box is the 12-triangle box.
+  assert.equal(roundedBoxData(1, 2, 0.2, 0).indices.length / 3, 12);
+});
+
+test('materials are classed from declared roughness, light, shape and colour without changing the colour', () => {
+  assert.equal(materialClass({ color: '#2f4756', roughness: 0.3, geometry: { type: 'box' } }), 'glass');
+  assert.equal(materialClass({ color: '#efe9dc', emissive: '#ffd89a', roughness: 0.85, geometry: { type: 'box' } }), 'lamp');
+  assert.equal(materialClass({ color: '#b08d57', roughness: 0.48, geometry: { type: 'sphere' } }), 'metal');
+  assert.equal(materialClass({ color: '#c4683f', roughness: 0.9, geometry: { type: 'box' } }), 'brick');
+  assert.equal(materialClass({ color: '#cfc5b0', roughness: 1, geometry: { type: 'box' } }), 'stone');
+  assert.equal(materialClass({ color: '#4f7f3a', roughness: 0.9, geometry: { type: 'sphere' } }), 'foliage');
+  assert.equal(materialClass({ color: '#4f7f3a', roughness: 0.9, geometry: { type: 'box' } }), 'stone', 'a green wall is not a tree');
+  assert.equal(materialClass({ color: '#3a4552', roughness: 0.8, geometry: { type: 'cone' } }), 'roof');
+  const brick = materialProfile({ color: '#c4683f', roughness: 0.9, geometry: { type: 'box' } });
+  const metal = materialProfile({ color: '#22252a', roughness: 0.5, geometry: { type: 'cylinder' } });
+  const glass = materialProfile({ color: '#2f4756', roughness: 0.3, geometry: { type: 'box' } });
+  assert.ok(glass.roughness < metal.roughness && metal.roughness < brick.roughness);
+  assert.ok(metal.metalness > 0.4 && brick.metalness === 0);
+  for (const prof of [brick, metal, glass]) assert.ok(!('color' in prof), 'profiles never carry a colour');
+});
+
+test('baked shading darkens wall feet, lifts roofs over facades and stays a gentle multiplier', () => {
+  assert.ok(surfaceShade(0, 0, 0) < surfaceShade(0, CONTACT_FADE, CONTACT_FADE) - 0.2, 'contact at the foot');
+  assert.equal(surfaceShade(0, CONTACT_FADE, 20), surfaceShade(0, CONTACT_FADE * 3, 20), 'contact fades out');
+  assert.ok(surfaceShade(1, 10, 30) > surfaceShade(0, 10, 30), 'roofs read lighter than walls');
+  assert.ok(surfaceShade(-1, 10, 30) < surfaceShade(0, 10, 30), 'eaves undersides darker');
+  for (const ny of [-1, 0, 1]) for (const h of [0, 1, 5, 60]) {
+    const v = surfaceShade(ny, h, h);
+    assert.ok(v >= 0.55 && v <= 1.1, `shade ${v}`);
+  }
+  // The tower on p001's plinth darkens where it meets the plinth, not at the street.
+  const [p001] = loadPlots(['p001']);
+  const slab = p001.meshes.find(isGroundSlab);
+  const shaft = p001.meshes.reduce((a, m) => (m.bounds.max[1] > a.bounds.max[1] ? m : a));
+  assert.ok(standingBase(slab, p001.meshes) === 0);
+  assert.ok(standingBase(shaft, p001.meshes) >= 0 && standingBase(shaft, p001.meshes) <= shaft.bounds.min[1]);
+});
+
+test('merged drawing keeps every primitive: each lands in exactly one group, counts by shape unchanged', () => {
+  for (const plot of loadPlots(['p001', 'p004', 'p018'])) {
+    const groups = groupByMaterial(plot.meshes, (m) => JSON.stringify(materialProfile(m)) + m.color + m.emissive + (isGroundSlab(m) ? 's' : 'c'));
+    const members = [...groups.values()].flat();
+    assert.equal(members.length, plot.meshes.length);
+    assert.equal(new Set(members).size, plot.meshes.length);
+    const count = (list) => list.reduce((c, m) => ({ ...c, [m.geometry.type]: (c[m.geometry.type] ?? 0) + 1 }), {});
+    assert.deepEqual(count(members), count(plot.meshes));
+    assert.ok(groups.size < plot.meshes.length / 2, `${plot.id}: ${groups.size} draw groups for ${plot.meshes.length} primitives`);
+  }
+});
+
+test('rim light comes from high behind and keeps shaded walls darker than roofs', () => {
+  assert.ok(RIM_DIR[1] > 0.6, 'rim is high');
+  assert.ok(RIM_DIR[0] * SUN_DIR[0] < 0, 'rim opposes the key sun');
+  assert.ok(RENDER_PALETTE.day.rimI < RENDER_PALETTE.day.sunI * 0.2, 'rim is an accent, not a second sun');
+  const day = cardinalLuminance('day');
+  assert.ok(day.north > day.bottom, 'north walls lifted off the undersides');
+});
+
+test('index plates are shaded by the same grazing sun: sunlit east, lighter roofs, shaded south', () => {
+  const east = faceTone([1, 0, 0]);
+  const top = faceTone([0, 1, 0]);
+  const south = faceTone([0, 0, 1]);
+  const under = faceTone([0, -1, 0]);
+  assert.ok(east < top && top < south && south < under, `${east} ${top} ${south} ${under}`);
+  const faces = projectedFaces({ center: { x: 0, z: 0 }, meshes: [{ geometry: { type: 'box', args: [4, 4, 4] }, position: [0, 2, 0], rotationY: Math.PI / 2, color: '#c06040' }] });
+  assert.equal(faces.length, 6);
+  // A quarter turn moves the sunlit face, so shading follows the turned geometry.
+  const unturned = projectedFaces({ center: { x: 0, z: 0 }, meshes: [{ geometry: { type: 'box', args: [4, 4, 4] }, position: [0, 2, 0], rotationY: 0, color: '#c06040' }] });
+  assert.notDeepEqual(faces.map((f) => f.tone), unturned.map((f) => f.tone));
+});
+
+test('the viewer merges per material, caps pixel ratio at 2 and keeps a modest shadow map', () => {
+  const main = readFileSync(join(ROOT, 'src', 'main.js'), 'utf8');
+  assert.match(main, /setPixelRatio\(Math\.min\(window\.devicePixelRatio, 2\)\)/);
+  const [, size] = /shadow\.mapSize\.set\((\d+)/.exec(main);
+  assert.ok(Number(size) <= 2048);
+  assert.match(main, /groupByMaterial\(plot\.meshes/);
+  assert.ok(!/new THREE\.Mesh\(geometryFor\(/.test(main), 'no per-primitive meshes');
+  assert.match(main, /prefers-reduced-motion/);
 });

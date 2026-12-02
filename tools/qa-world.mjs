@@ -52,6 +52,9 @@ try {
       const timeline = JSON.parse(await readFile(new URL('test/fixtures/live/timeline.json',root)));
       const n = index.plots.length;
       const replaced = {...JSON.parse(await readFile(new URL('plots/p001.json',siteRoot))),id:'p021',title:'Ferry lantern'};
+      // A later, different tower for the same plot after the first one is removed.
+      const refill = {...JSON.parse(await readFile(new URL('plots/p002.json',siteRoot))),id:'p021',title:'Ferry beacon'};
+      let arrival = {piece:replaced,author:'~ada'};
       let online=false, snapshot='open', published=false, timelines=0, imports=0;
       const cursors=[];
       await page.route(/^https:\/\//,async route => {
@@ -78,17 +81,19 @@ try {
         else {
           assert.equal(action,'activity');
           cursors.push(u.searchParams.get('since'));
-          const seq=['open','claimed','submitted','checked','agreeing','accepted','removed','released'].indexOf(snapshot);
-          const row={item_id:'p021',title:'The ferry stair',handle:'~ada',since:new Date().toISOString()};
+          // The feed fixture keeps the removal event; the site must not show it.
+          const seq=['open','claimed','submitted','checked','agreeing','accepted','removed','released','refilled'].indexOf(snapshot);
+          const kind=snapshot==='refilled' ? 'accepted' : snapshot;
+          const row={item_id:'p021',title:'The ferry stair',handle:arrival.author,since:new Date().toISOString()};
           data={now:row.since,cursor:String(seq),live:['claimed','submitted','checked','agreeing'].includes(snapshot) ?
-            [{...row,state:snapshot}] : [],events:seq>0?[{...row,seq,kind:snapshot,at:row.since}]:[]};
+            [{...row,state:snapshot}] : [],events:seq>0?[{...row,seq,kind,at:row.since}]:[]};
         }
         return route.fulfill({json:data,headers:{'Access-Control-Allow-Origin':'*'}});
       });
       await page.route('**/plots/index.json',route => route.fulfill({json:!published ? index : {...index,
         openSlots:index.openSlots.filter(s=>s.id!=='p021'),plots:[...index.plots,
-          {id:'p021',file:'plots/p021.json',title:'Ferry lantern',author:'~ada'}]}}));
-      await page.route('**/plots/p021.json',route => route.fulfill({json:replaced}));
+          {id:'p021',file:'plots/p021.json',title:arrival.piece.title,author:arrival.author}]}}));
+      await page.route('**/plots/p021.json',route => route.fulfill({json:arrival.piece}));
       // Only the network fixture refers to the arrival. No piece is written.
       await page.route('**/thumbs/p021.svg',route=>route.fulfill({path:new URL('../thumbs/p001.svg',import.meta.url).pathname,contentType:'image/svg+xml'}));
       await page.goto(url + '#p021');
@@ -173,14 +178,32 @@ try {
       assert.equal(await title.textContent(),'Ferry lantern');
       assert.match(await page.locator('#activity-list').innerText(),/Placed by ~ada/);
       assert.ok((await page.evaluate(()=>window.placedCaptions)).includes('Placed by ~ada'));
+      // Removals stay out of the public feed: the tower is simply absent.
+      const feed=async()=>(await page.locator('#activity-list').innerText())+' '+(await page.locator('#live-changes').textContent());
       snapshot='removed';await refresh();
       await page.waitForFunction(n=>document.querySelector('#world').dataset.built===String(n),n);
       assert.equal(await pin.count(),0);
-      assert.match(await page.locator('#activity-list').innerText(),/Removed/);
+      await wait(()=>!document.querySelector('#activity-list').innerText.includes('Ferry lantern'));
+      assert.doesNotMatch(await feed(),/remov/i);
       published=false;snapshot='released';await refresh();
       await wait(()=>document.querySelector('[data-plot=p021]')?.dataset.state==='open');
+      assert.doesNotMatch(await feed(),/remov/i);
       assert.ok(cursors.includes('1') && cursors.includes('5'));
-      console.log(width+'px · presence, claim, checks, publication and withdrawal passed');
+      // A refill reads as a normal arrival, with no trace of the earlier removal.
+      arrival={piece:refill,author:'~bea'};
+      snapshot='refilled';await refresh();
+      await wait(()=>document.querySelector('#survey').textContent.includes('awaiting publication') ||
+        document.querySelector('#activity-list').innerText.includes('awaiting publication'));
+      published=true;await refresh();
+      await page.waitForFunction(n=>document.querySelector('#world').dataset.built===String(n+1),n);
+      await wait(()=>document.querySelector('#activity-list').innerText.includes('Placed by ~bea'));
+      assert.ok((await page.evaluate(()=>window.placedCaptions)).includes('Placed by ~bea'));
+      assert.doesNotMatch(await feed(),/remov|Ferry lantern/i);
+      await page.locator('#activity-list a[href="#p021"]').click();
+      assert.equal(await title.textContent(),'Ferry beacon');
+      assert.ok(cursors.includes('7'));
+      const built=n+1;
+      console.log(width+'px · presence, claim, checks, publication, withdrawal and refill passed');
 
       await page.locator('#replay-link').click();
       await wait(()=>document.querySelector('#replay-panel').dataset.ready==='true');
@@ -190,13 +213,35 @@ try {
       const scrub=page.locator('#scrub');
       await scrub.focus();await scrub.press('ArrowRight');
       assert.equal(await world.getAttribute('data-built'),'1');
+      // The timeline fixture holds a removed tower and its refill. Step through:
+      // the removal is never a step, the count never drops and the refill is a placement.
+      const steps=[];
+      for (let i=1, last=Number(await scrub.getAttribute('max')); i<=last; i++) {
+        if (i>1) await scrub.press('ArrowRight');
+        steps.push({built:Number(await world.getAttribute('data-built')),caption:await page.locator('#replay-event').textContent()});
+      }
+      for (const [i,step] of steps.entries()) {
+        assert.doesNotMatch(step.caption,/remov/i);
+        if (i) assert.ok(step.built>=steps[i-1].built,'Replay count dropped at step '+(i+1));
+      }
+      const bare=h=>String(h).replace(/^[~@]/,'');
+      for (const gone of timeline.items.filter(r=>r.removed_at)) {
+        const refilled=timeline.items.filter(r=>!r.removed_at && r.item_id===gone.item_id);
+        if (!refilled.some(r=>bare(r.handle)===bare(gone.handle)))
+          assert.ok(!steps.some(s=>s.caption.startsWith(gone.item_id+' ') && s.caption.includes(bare(gone.handle))),
+            'Removed '+gone.item_id+' appears in the replay');
+        for (const r of refilled)
+          assert.equal(steps.filter(s=>s.caption.startsWith(r.item_id+' placed') && s.caption.includes(bare(r.handle))).length,1);
+      }
+      assert.equal(steps.at(-1).built,built);
+      await scrub.press('Home');
       await page.locator('[data-speed="4"]').click();
       await page.locator('#play').click();
       await page.locator('#play').click();
       await page.locator('[data-speed="16"]').click();
       await scrub.focus();await scrub.press('End');
-      assert.equal(await world.getAttribute('data-built'),String(n));
-      assert.match(await page.locator('#replay-count').innerText(),new RegExp(n+' plots'));
+      assert.equal(await world.getAttribute('data-built'),String(built));
+      assert.match(await page.locator('#replay-count').innerText(),new RegExp(built+' plots'));
       await page.locator('#back-live').click();
       assert.ok(!page.url().includes('replay=1'));
       await page.locator('#replay-link').click();
@@ -211,9 +256,10 @@ try {
       await page.emulateMedia({reducedMotion:'no-preference'});
       await page.locator('[data-speed="16"]').click();await page.locator('#play').click();
       await wait(()=>document.querySelector('#scrub').value===document.querySelector('#scrub').max);
-      assert.equal(await world.getAttribute('data-built'),String(n));
+      assert.equal(await world.getAttribute('data-built'),String(built));
       assert.deepEqual(errors,[]);assert.deepEqual(failedAssets,[]);
       await page.emulateMedia({reducedMotion:'reduce'});
+      published=false;
       await checkFallback(page,url);
       assert.deepEqual(errors,[]);
       console.log(width + 'px passed');

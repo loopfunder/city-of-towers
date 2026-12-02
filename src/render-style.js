@@ -13,6 +13,9 @@ function norm3([x, y, z]) {
 // visible orthogonal planes read distinctly in both city overview and tower close-ups.
 export const SUN_DIR = Object.freeze(norm3([0.91, 0.39, 0.14]));
 export const FILL_DIR = Object.freeze(norm3([-0.82, 0.30, 0.48]));
+// Cool rim from high behind the model (north-west): a thin bright edge on roofs and
+// on the shaded side of silhouettes so towers lift off the pale table.
+export const RIM_DIR = Object.freeze(norm3([-0.42, 0.78, -0.62]));
 export const FOCUS_DIR = Object.freeze(norm3([0.66, 0.37, 0.85]));
 
 export const RENDER_PALETTE = Object.freeze({
@@ -34,12 +37,14 @@ export const RENDER_PALETTE = Object.freeze({
     sunI: 3.35,
     fill: 0x9ebce0,
     fillI: 0.18,
+    rim: 0xd8e6ff,
+    rimI: 0.34,
     exposure: 1.06,
     emissive: 0.16,
     tint: [1, 1, 1],
     ghost: 0x111111,
     ghostOpacity: 0.055,
-    creaseOpacity: 0.48,
+    creaseOpacity: 0.4,
     contactOpacity: 0.56,
     halo: 0,
   }),
@@ -52,6 +57,8 @@ export const RENDER_PALETTE = Object.freeze({
     sunI: 0.22,
     fill: 0x5c77a8,
     fillI: 0.22,
+    rim: 0x8fa6d6,
+    rimI: 0.16,
     exposure: 1.02,
     emissive: 2.2,
     tint: [1.45, 1.27, 1.08],
@@ -73,45 +80,194 @@ export function relativeLuminance([r, g, b]) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+// Hue (degrees), saturation and lightness of a #rrggbb colour.
+export function hexHsl(hex) {
+  const [r, g, b] = parseHexRgb(hex);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d < 1e-6) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s, l };
+}
+
+// The surface a primitive most likely represents, read only from what the piece
+// declares (roughness, emissive, shape) and its colour. It picks a physically based
+// response; the hex colour itself is never changed.
+//   glass   smooth surfaces (glazing, water)
+//   metal   satin accents (finials, bells, rails, brass)
+//   lamp    lit (emissive) parts
+//   roof    pitched shapes (cones, prisms)
+//   foliage leafy green rounds (tree crowns, hedges)
+//   brick   warm saturated masonry
+//   stone   everything else (stone, plaster, timber, slate)
+export function materialClass(m) {
+  const rough = typeof m?.roughness === 'number' && Number.isFinite(m.roughness) ? m.roughness : 0.8;
+  const type = m?.geometry?.type;
+  const lit = typeof m?.emissive === 'string' && /^#[0-9a-fA-F]{6}$/.test(m.emissive) && !/^#0{6}$/.test(m.emissive);
+  if (rough <= 0.38) return 'glass';
+  if (lit) return 'lamp';
+  if (rough <= 0.58) return 'metal';
+  const { h, s, l } = hexHsl(m?.color);
+  if ((type === 'sphere' || type === 'cone' || type === 'cylinder') && h >= 70 && h <= 160 && s >= 0.18 && l < 0.62) return 'foliage';
+  if (type === 'cone' || type === 'prism') return 'roof';
+  if ((h <= 32 || h >= 345) && s >= 0.32 && l >= 0.2 && l <= 0.62) return 'brick';
+  return 'stone';
+}
+
 // Physically-based surface response derived strictly from the contributor's declared
-// roughness, emissive flag, and primitive shape — never altering the piece's hex colour.
+// roughness, emissive flag, primitive shape and colour class — never altering the hex colour.
 export function materialProfile(m) {
   const rawRough = typeof m?.roughness === 'number' && Number.isFinite(m.roughness) ? m.roughness : 0.8;
   const type = m?.geometry?.type;
-  const isGlazingOrWater = rawRough <= 0.38;
-  const isMetalAccent = !isGlazingOrWater && rawRough <= 0.58 && !m?.emissive;
-  const isPitchedRoof = type === 'cone' || type === 'prism';
+  const kind = materialClass(m);
+  const flatShading = type === 'prism';
+  const dark = relativeLuminance(parseHexRgb(m?.color)) < 0.18;
+  switch (kind) {
+    case 'glass':
+      return { kind, roughness: Math.max(0.12, rawRough * 0.7), metalness: 0.18, envMapIntensity: 1.1, flatShading };
+    case 'metal':
+      return { kind, roughness: Math.max(0.26, rawRough * 0.8), metalness: dark ? 0.62 : 0.45, envMapIntensity: 0.9, flatShading };
+    case 'lamp':
+      return { kind, roughness: Math.min(0.9, Math.max(0.4, rawRough)), metalness: 0, envMapIntensity: 0.2, flatShading };
+    case 'roof':
+      return { kind, roughness: Math.min(rawRough, 0.68), metalness: 0.08, envMapIntensity: 0.36, flatShading };
+    case 'foliage':
+      return { kind, roughness: 0.96, metalness: 0, envMapIntensity: 0.03, flatShading: false };
+    case 'brick':
+      return { kind, roughness: Math.min(1, Math.max(0.82, rawRough)), metalness: 0, envMapIntensity: 0.05, flatShading: false };
+    default:
+      return { kind, roughness: Math.min(1, Math.max(0.6, rawRough)), metalness: 0, envMapIntensity: 0.1, flatShading: false };
+  }
+}
 
-  if (isGlazingOrWater) {
-    return {
-      roughness: Math.max(0.16, rawRough * 0.82),
-      metalness: 0.14,
-      envMapIntensity: 0.95,
-      flatShading: type === 'prism',
-    };
-  }
-  if (isMetalAccent) {
-    return {
-      roughness: Math.max(0.28, rawRough * 0.86),
-      metalness: 0.36,
-      envMapIntensity: 0.78,
-      flatShading: type === 'prism',
-    };
-  }
-  if (isPitchedRoof) {
-    return {
-      roughness: Math.min(rawRough, 0.70),
-      metalness: 0.06,
-      envMapIntensity: 0.32,
-      flatShading: type === 'prism',
-    };
-  }
-  return {
-    roughness: Math.min(1, Math.max(0.55, rawRough)),
-    metalness: 0,
-    envMapIntensity: 0.06,
-    flatShading: false,
+// Bevel radius for a box: a small round on every edge, scaled to the box's smallest
+// side so slabs keep their exact silhouette. The rounded box stays inside the declared
+// size; only the arris is softened. Boxes thinner than BEVEL_MIN (mullions, sills,
+// window panes) stay sharp: a round there would be sub-pixel and only cost triangles.
+export const BEVEL_MIN = 0.4;
+export function bevelRadius([w, h, d]) {
+  const smallest = Math.min(w, h, d);
+  if (!(smallest >= BEVEL_MIN)) return 0;
+  return Math.min(0.22, smallest * 0.14);
+}
+
+// Rounded-box mesh data (no three.js): a box of the declared size whose 12 edges and
+// 8 corners are rounded with radius r. Each face is a grid of points whose outer rows
+// sit on the edge rounds; normals are smooth across the rounds so the edge catches
+// light like a real arris. Optional extra rows at local heights `cutsY` (e.g. a row
+// just above the foot so baked contact shading fades over metres, not the whole
+// wall). Indexed triangles, counter-clockwise outward.
+export function roundedBoxData(w, h, d, r = bevelRadius([w, h, d]), cutsY = []) {
+  const half = [w / 2, h / 2, d / 2];
+  const rr = Math.max(0, Math.min(r, ...half.map((v) => v * 0.98)));
+  const inner = half.map((v) => v - rr);
+  const extra = cutsY.filter((y) => y > -inner[1] + 1e-3 && y < inner[1] - 1e-3).sort((a, b) => a - b);
+  const coords = (k) => {
+    const mid = k === 1 ? extra : [];
+    return rr > 0 ? [-half[k], -inner[k], ...mid, inner[k], half[k]] : [-half[k], ...mid, half[k]];
   };
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  // [normal axis, sign, u axis, v axis] with u x v = sign * normal axis for outward winding.
+  const faces = [
+    [0, 1, 1, 2], [0, -1, 2, 1],
+    [1, 1, 2, 0], [1, -1, 0, 2],
+    [2, 1, 0, 1], [2, -1, 1, 0],
+  ];
+  for (const [n, sign, ua, va] of faces) {
+    const base = positions.length / 3;
+    const us = coords(ua);
+    const vs = coords(va);
+    const nu = us.length;
+    for (let j = 0; j < vs.length; j++) {
+      for (let i = 0; i < nu; i++) {
+        const p = [0, 0, 0];
+        p[n] = sign * half[n];
+        p[ua] = us[i];
+        p[va] = vs[j];
+        const q = p.map((v, k) => Math.max(-inner[k], Math.min(inner[k], v)));
+        let dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1e-9 || rr === 0) {
+          dx = dy = dz = 0;
+          if (n === 0) dx = sign; else if (n === 1) dy = sign; else dz = sign;
+        } else {
+          dx /= len; dy /= len; dz /= len;
+        }
+        positions.push(q[0] + dx * rr, q[1] + dy * rr, q[2] + dz * rr);
+        normals.push(dx, dy, dz);
+      }
+    }
+    for (let j = 0; j < vs.length - 1; j++) {
+      for (let i = 0; i < nu - 1; i++) {
+        const a = base + j * nu + i;
+        const b = a + 1;
+        const c = a + nu;
+        const e = c + 1;
+        indices.push(a, b, e, a, e, c);
+      }
+    }
+  }
+  return { positions, normals, indices, radius: rr };
+}
+
+// Where a sharp box edge point sits once the edge is rounded: on the 45 degree ridge of
+// the round, so crease lines lie on the bevel instead of floating off the corner.
+export function bevelRidgePoint(p, half, r) {
+  if (!(r > 0)) return p.slice();
+  const q = p.map((v, k) => Math.max(-(half[k] - r), Math.min(half[k] - r, v)));
+  const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-9) return p.slice();
+  return [q[0] + (dx / len) * r, q[1] + (dy / len) * r, q[2] + (dz / len) * r];
+}
+
+// A baked shading term (multiplies the hex colour per vertex, never replaces it):
+// a soft contact darkening where walls meet the street or a plinth, a lift on
+// upward faces so roofs separate from facades, and a dip on undersides (eaves).
+export const CONTACT_FADE = 2.6; // metres over which a wall's foot lightens
+// A gentle sky-exposure ramp (lower storeys see less sky) gives tall towers depth.
+export function surfaceShade(normalY, heightAboveBase, worldY = heightAboveBase) {
+  const t = Math.max(0, Math.min(1, heightAboveBase / CONTACT_FADE));
+  const contact = 0.72 + 0.28 * (t * t * (3 - 2 * t));
+  const sky = 0.9 + 0.1 * Math.min(1, Math.max(0, worldY) / 36);
+  const facing = normalY > 0.6 ? 1.08 : normalY < -0.6 ? 0.86 : 1;
+  return contact * sky * facing;
+}
+
+// Draw-call plan: the primitives of one plot grouped by material key, so each group
+// can be merged into a single mesh. Every primitive lands in exactly one group.
+export function groupByMaterial(meshes, keyOf) {
+  const groups = new Map();
+  for (const m of Array.isArray(meshes) ? meshes : []) {
+    const key = keyOf(m);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  return groups;
+}
+
+// The street or plinth height directly under a primitive's foot, so contact shading
+// starts where the primitive actually stands (a tower on a 0.35 m terrace darkens at
+// the terrace, not at the street).
+export function standingBase(m, meshes) {
+  const foot = m.bounds.min[1];
+  let base = 0;
+  for (const o of meshes) {
+    if (o === m) continue;
+    const top = o.bounds.max[1];
+    if (top > foot + 0.05 || top <= base) continue;
+    if (o.bounds.min[0] <= m.position[0] && o.bounds.max[0] >= m.position[0] &&
+        o.bounds.min[2] <= m.position[2] && o.bounds.max[2] >= m.position[2]) base = top;
+  }
+  return base;
 }
 
 // Thin ground-hugging base slabs sit flush on y=0 and cause texel-grid self-shadow acne
@@ -313,9 +469,11 @@ export function cardinalLuminance(mode = 'day') {
   for (const [name, n] of Object.entries(normals)) {
     const sunDot = Math.max(0, n[0] * SUN_DIR[0] + n[1] * SUN_DIR[1] + n[2] * SUN_DIR[2]);
     const fillDot = Math.max(0, n[0] * FILL_DIR[0] + n[1] * FILL_DIR[1] + n[2] * FILL_DIR[2]);
+    const rimDot = Math.max(0, n[0] * RIM_DIR[0] + n[1] * RIM_DIR[1] + n[2] * RIM_DIR[2]);
     const hemiMix = 0.5 * n[1] + 0.5;
     const hemiVal = s.hemi * (grdL * (1 - hemiMix) + skyL * hemiMix);
-    out[name] = Number(((sunDot * s.sunI + fillDot * s.fillI + hemiVal) * s.exposure).toFixed(3));
+    const shade = surfaceShade(n[1], 12, 36);
+    out[name] = Number(((sunDot * s.sunI + fillDot * s.fillI + rimDot * s.rimI + hemiVal) * shade * s.exposure).toFixed(3));
   }
   return out;
 }
