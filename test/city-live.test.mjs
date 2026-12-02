@@ -62,20 +62,20 @@ test('recorded acceptance, removal, replacement and duplicate pages reconcile wi
   assert.equal(firstRead.pieces().length,1);
 });
 
-test('replay places the recorded former occupant as an outline, removes it, and restores only published art', () => {
+test('replay never shows a removed occupant and restores only published art', () => {
   const plots = [{id:'p001'},{id:'p012'}];
   const replay = makeReplay({plots},{...timeline,items:[...timeline.items].reverse()});
   assert.equal(replay.frame(0).count,0);
-  let sawRemoved = false, previous = -Infinity;
+  const removed = timeline.items.filter(r => r.removed_at);
+  assert.ok(removed.length);
+  let previous = -Infinity;
   for (let i=1;i<=replay.length;i++) {
     const f = replay.frame(i);
+    assert.ok(!f.last.remove);
+    assert.ok(!removed.includes(f.last.item));
+    assert.ok(!f.footprints.some(p => removed.includes(p)));
     if (f.date) { assert.ok(Date.parse(f.date)>=previous); previous=Date.parse(f.date); }
-    if (f.last.item.item_id !== 'p012') continue;
-    if (f.last.remove) { sawRemoved = true; assert.ok(!f.footprints.some(p=>p.item_id==='p012')); }
-    else if (!sawRemoved) { assert.ok(f.footprints.some(p=>p.item_id==='p012')); assert.ok(!f.plots.includes(plots[1])); }
-    else assert.ok(f.plots.includes(plots[1]));
   }
-  assert.ok(sawRemoved);
   assert.deepEqual(replay.frame(replay.length).plots,plots);
   assert.deepEqual(replay.frame(replay.length).footprints,[]);
   assert.deepEqual(makeReplay({plots},null).frame(2).plots,plots);

@@ -140,6 +140,7 @@ export function watchCity({state, readAtlas, render, readDesk = desk, now = Date
       const data = await readDesk('board', null, signal);
       if (signal.aborted || retry || data.project?.slug !== project || !Array.isArray(data.items)) return;
       state.board = new Map(data.items.filter(r => plotNumber(r?.item_id)).map(r => [r.item_id, r]));
+      state.boardRead = data;
       render();
     };
     const catalog = async () => {

@@ -1,3 +1,5 @@
+import { countLine } from './count-line.js';
+import { COUNT_WORDS, PROJECT, SEED_IDS } from './count-words.js';
 import { boardUrl, CityLive, watchCity, label } from './live.js';
 import { mountPlayer } from './player.js';
 import { worldPresence } from './presence.js';
@@ -315,9 +317,11 @@ function happening() {
     const e = state.accepted.get(p.id), by = creditHandle(e?.handle) || creditHandle(p.author);
     return {id:p.id,title:p.title,status: by ? 'Placed by ' + by : 'Placed · builder unrecorded', at:e?.at || state.observed.get(p.id)};
   });
+  // Removals stay out of the public feed: a removed tower is simply absent and its refill arrives as a placement.
   for (const [id,event] of state.departures) {
+    if (event.kind === 'removed') continue;
     if (state.live.has(id) || pieces.some(p => p.id === id) || state.accepted.has(id)) continue;
-    arrivals.push({id,title:event.title || id,status:event.kind === 'removed' ? 'Removed' : 'Plot reopened',at:event.at});
+    arrivals.push({id,title:event.title || id,status:'Plot reopened',at:event.at});
   }
   arrivals.sort((a,b) => (Date.parse(b.at)||0) - (Date.parse(a.at)||0));
   lines.push(...arrivals.slice(0,5));
@@ -369,7 +373,7 @@ function drawLive() {
   const arrivals = previousPieces ? [...ids].filter(id => !lastDrawn.has(id)) : [];
   viewer?.updateWorld(pieces,slots,liveRows(),arrivals,new Map(arrivals.map(id => [id,state.accepted.get(id)?.handle])));
   lastDrawn = ids;
-  const status = pieces.length + ' / ' + PLOT_COUNT + ' plots built' +
+  const status = countLine(pieces.map(p => p.id), state.boardRead, COUNT_WORDS, SEED_IDS, PROJECT).text +
     (state.atlas.missing ? ' · ' + state.atlas.missing + ' unavailable' : '');
   if (el('status').textContent !== status) el('status').textContent = status;
   const changed = !previousPieces || pieces.length !== previousPieces.length || pieces.some((p,i) => p !== previousPieces[i]);
