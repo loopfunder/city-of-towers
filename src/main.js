@@ -10,6 +10,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { label as stateLabel } from './live.js';
 import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine, creditHandle } from './geometry.js';
+import {
+  SUN_DIR, FILL_DIR, RENDER_PALETTE, materialProfile, isGroundSlab,
+  edgeColorRgb, computePlotFrame, shadowBoundsForPlots, contactLayersForPlot,
+} from './render-style.js';
 
 const canvas = document.getElementById('world');
 const labelEl = document.getElementById('label');
@@ -30,31 +34,10 @@ const GRID_L = Math.max(GRID_W, GRID_D); // the grid's longer side
 // light, so the day emissive is lower to keep windows reading as dark glass.
 const linear = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 const SKY = {
-  day: {
-    bg: 0xf3eee4,
-    hemiSky: 0xffffff, hemiGround: 0xd6d1c7, hemi: 0.9,
-    sun: 0xfffaf2, sunI: 2.4,
-    exposure: 1.5,
-    emissive: 0.15, // x exposure 1.5 = about 0.23 on screen
-    tint: linear(1, 1, 1),
-    ghost: 0x111111, ghostOpacity: 0.055,
-    halo: 0,
-  },
-  night: {
-    bg: 0x0e1016,
-    hemiSky: 0x8fa3c8, hemiGround: 0x14161c, hemi: 0.55,
-    sun: 0xb8c6e6, sunI: 0.18,
-    exposure: 1,
-    emissive: 2.2,
-    // Above 1 on purpose: NeutralToneMapping subtracts the darkest channel
-    // from very dark colours, which crushed a 0.3 tint to #01050f. This
-    // lands the streets near #15171c, pads and table a little lighter.
-    tint: linear(1.45, 1.27, 1.08),
-    ghost: 0xe09b2d, ghostOpacity: 0.12,
-    halo: 0.9,
-  },
+  day: { ...RENDER_PALETTE.day, tint: linear(...RENDER_PALETTE.day.tint) },
+  night: { ...RENDER_PALETTE.night, tint: linear(...RENDER_PALETTE.night.tint) },
 };
-const TABLE_COLOR = new THREE.Color('#ebe5d9');
+const TABLE_COLOR = new THREE.Color(RENDER_PALETTE.table);
 let night = false;
 let dirty = true;
 let onPick, onPoint;
@@ -83,27 +66,70 @@ orbit.maxPolarAngle = Math.PI * 0.49;
 orbit.minDistance = 10;
 orbit.maxDistance = 1200;
 
+// Procedural studio environment map (no external assets) so glazing, water,
+// metallic finials and pitched roofs catch subtle sky/horizon reflections.
+function createStudioEnv(isNight) {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(isNight ? 0x111622 : 0xdde7f3);
+    const addPanel = (color, pos, scale) => {
+      const geo = new THREE.BoxGeometry(...scale);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      const panel = new THREE.Mesh(geo, mat);
+      panel.position.set(...pos);
+      envScene.add(panel);
+      return [geo, mat];
+    };
+    const disposables = [
+      // Zenith sky panel
+      addPanel(isNight ? 0x263554 : 0xf4f8ff, [0, 12, 0], [28, 0.5, 28]),
+      // Warm sun-side bounce card (east-northeast)
+      addPanel(isNight ? 0x6b5230 : 0xfff0d4, [14, 5, -5], [0.5, 10, 16]),
+      // Cool opposite fill card (west-southwest)
+      addPanel(isNight ? 0x2a3d60 : 0xc6dbf4, [-14, 4, 8], [0.5, 9, 16]),
+      // Grounded drafting table floor
+      addPanel(isNight ? 0x0b0d12 : 0xbdb4a3, [0, -8, 0], [32, 0.5, 32]),
+    ];
+    const rt = pmrem.fromScene(envScene, 0.04);
+    for (const [geo, mat] of disposables) { geo.dispose(); mat.dispose(); }
+    pmrem.dispose();
+    return rt.texture;
+  } catch {
+    return null;
+  }
+}
+const envTextures = { day: createStudioEnv(false), night: createStudioEnv(true) };
+
 // Lights ----------------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(SKY.day.hemiSky, SKY.day.hemiGround, SKY.day.hemi);
 const sun = new THREE.DirectionalLight(SKY.day.sun, SKY.day.sunI);
-{
-  // From the south-west (x is east, z is south), 35 degrees above the horizon.
-  const elev = THREE.MathUtils.degToRad(35);
-  const dir = new THREE.Vector3(-Math.SQRT1_2 * Math.cos(elev), Math.sin(elev), Math.SQRT1_2 * Math.cos(elev));
-  sun.position.copy(dir.multiplyScalar(800));
-  sun.target.position.set(0, 0, 0);
-}
+sun.position.set(SUN_DIR[0] * 800, SUN_DIR[1] * 800, SUN_DIR[2] * 800);
+sun.target.position.set(0, 0, 0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0002;
-sun.shadow.normalBias = 0.12; // world units (m); a texel is about 0.15 m
-sun.shadow.radius = 3;
-fitShadowCamera();
-scene.add(hemi, sun, sun.target);
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.06;
+sun.shadow.radius = 2;
 
-// Fit the sun's orthographic shadow camera to the grid (and the tallest
-// allowed tower) plus a margin, in the light's own view space.
-function fitShadowCamera() {
+// Secondary cool architectural fill (shadowless) keeps shaded facades readable
+// and differentiates opposite vertical walls.
+const fill = new THREE.DirectionalLight(SKY.day.fill, SKY.day.fillI);
+fill.position.set(FILL_DIR[0] * 600, FILL_DIR[1] * 600, FILL_DIR[2] * 600);
+fill.target.position.set(0, 0, 0);
+
+fitShadowCamera();
+scene.add(hemi, sun, sun.target, fill, fill.target);
+
+// Fit the sun's orthographic shadow camera tightly to the currently built plots
+// (or the full grid when empty) in light view space to maximise texel sharpness.
+function fitShadowCamera(pieces = []) {
+  const sb = shadowBoundsForPlots(pieces, bounds);
+  const cx = (sb.minX + sb.maxX) / 2;
+  const cz = (sb.minZ + sb.maxZ) / 2;
+  sun.target.position.set(cx, 0, cz);
+  sun.position.set(cx + SUN_DIR[0] * 800, SUN_DIR[1] * 800, cz + SUN_DIR[2] * 800);
+  sun.target.updateMatrixWorld(true);
   const cam = sun.shadow.camera;
   cam.position.copy(sun.position);
   cam.lookAt(sun.target.position);
@@ -112,9 +138,9 @@ function fitShadowCamera() {
   const min = new THREE.Vector3(Infinity, Infinity, Infinity);
   const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
   const p = new THREE.Vector3();
-  for (const x of [bounds.minX, bounds.maxX]) {
-    for (const z of [bounds.minZ, bounds.maxZ]) {
-      for (const y of [0, 100]) {
+  for (const x of [sb.minX, sb.maxX]) {
+    for (const z of [sb.minZ, sb.maxZ]) {
+      for (const y of [0, sb.maxY]) {
         p.set(x, y, z).applyMatrix4(view);
         min.min(p);
         max.max(p);
@@ -213,8 +239,19 @@ function groundTexture(builtIds) {
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
-  g.fillStyle = '#dcd5c7';
+  g.fillStyle = RENDER_PALETTE.street;
   g.fillRect(0, 0, w, h);
+  // Subtle drafted street centre-lines between lots so the grid reads as an architectural table.
+  g.strokeStyle = RENDER_PALETTE.streetRule;
+  g.lineWidth = 1;
+  for (let n = 1; n <= PLOT_COUNT; n++) {
+    const id = `p${String(n).padStart(3, '0')}`;
+    const { x, z } = plotCenter(id);
+    const px = Math.round((x - PLOT_SIZE / 2 - bounds.minX) * scale);
+    const pz = Math.round((z - PLOT_SIZE / 2 - bounds.minZ) * scale);
+    const side = PLOT_SIZE * scale;
+    g.strokeRect(px - 4.5, pz - 4.5, side + 9, side + 9);
+  }
   g.font = `600 ${6 * scale}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -226,15 +263,22 @@ function groundTexture(builtIds) {
     const px = Math.round((x - PLOT_SIZE / 2 - bounds.minX) * scale);
     const pz = Math.round((z - PLOT_SIZE / 2 - bounds.minZ) * scale);
     if (builtIds.has(id)) {
-      g.fillStyle = '#cfc8b8';
+      g.fillStyle = RENDER_PALETTE.builtPad;
       g.fillRect(px, pz, side, side);
+      g.strokeStyle = RENDER_PALETTE.builtPadEdge;
+      g.lineWidth = 2;
+      g.strokeRect(px + 1, pz + 1, side - 2, side - 2);
+      g.strokeStyle = RENDER_PALETTE.builtPadInner;
+      g.lineWidth = 1;
+      g.strokeRect(px + 3, pz + 3, side - 6, side - 6);
       continue;
     }
-    g.fillStyle = '#e9e3d6';
+    g.fillStyle = RENDER_PALETTE.openPad;
     g.fillRect(px, pz, side, side);
-    g.strokeStyle = 'rgba(17,17,17,0.18)';
+    g.strokeStyle = RENDER_PALETTE.openPadEdge;
+    g.lineWidth = 1;
     g.strokeRect(px + 0.5, pz + 0.5, side - 1, side - 1);
-    g.fillStyle = 'rgba(17,17,17,0.38)';
+    g.fillStyle = RENDER_PALETTE.openPadLabel;
     g.fillText(id, px + side / 2, pz + side / 2);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -280,20 +324,139 @@ function geometryFor({ type, args }) {
   return geo;
 }
 
+const edgeGeoCache = new Map();
+function edgePositionsFor(geometry) {
+  const key = `${geometry.type}:${geometry.args.join(',')}`;
+  if (edgeGeoCache.has(key)) return edgeGeoCache.get(key);
+  if (geometry.type === 'sphere') {
+    edgeGeoCache.set(key, null);
+    return null;
+  }
+  const edges = new THREE.EdgesGeometry(geometryFor(geometry), 28);
+  const arr = edges.attributes.position ? new Float32Array(edges.attributes.position.array) : null;
+  edges.dispose();
+  edgeGeoCache.set(key, arr);
+  return arr;
+}
+
 const matCache = new Map();
 function materialFor(m) {
-  const key = `${m.color}|${m.emissive}|${m.roughness}|${m.geometry.type === 'prism'}`;
+  const prof = materialProfile(m);
+  const key = `${m.color}|${m.emissive}|${prof.roughness.toFixed(3)}|${prof.metalness}|${prof.envMapIntensity}|${prof.flatShading}`;
   if (matCache.has(key)) return matCache.get(key);
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(m.color),
-    roughness: m.roughness,
-    metalness: 0,
+    roughness: prof.roughness,
+    metalness: prof.metalness,
+    envMapIntensity: prof.envMapIntensity,
     emissive: new THREE.Color(m.emissive ?? '#000000'),
     emissiveIntensity: (night ? SKY.night : SKY.day).emissive,
-    flatShading: m.geometry.type === 'prism',
+    flatShading: prof.flatShading,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   matCache.set(key, mat);
   return mat;
+}
+
+const creaseMat = new THREE.LineBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: SKY.day.creaseOpacity,
+  depthWrite: false,
+});
+const contactGeo = new THREE.PlaneGeometry(PLOT_SIZE, PLOT_SIZE);
+contactGeo.rotateX(-Math.PI / 2);
+
+// One merged vertex-colored LineSegments per built plot for crisp roof, cornice,
+// setback and facade arris definition at city scale (1 draw call per plot).
+function buildCreaseLines(plot) {
+  const positions = [];
+  const colors = [];
+  for (const m of plot.meshes) {
+    const raw = edgePositionsFor(m.geometry);
+    if (!raw || !raw.length) continue;
+    const [mx, my, mz] = m.position;
+    const cos = Math.cos(m.rotationY);
+    const sin = Math.sin(m.rotationY);
+    const isRoofShape = m.geometry.type === 'cone' || m.geometry.type === 'prism';
+    const topThreshold = m.bounds.max[1] - 0.12;
+    for (let i = 0; i < raw.length; i += 6) {
+      const x0 = mx + raw[i] * cos + raw[i + 2] * sin;
+      const y0 = my + raw[i + 1];
+      const z0 = mz - raw[i] * sin + raw[i + 2] * cos;
+      const x1 = mx + raw[i + 3] * cos + raw[i + 5] * sin;
+      const y1 = my + raw[i + 4];
+      const z1 = mz - raw[i + 3] * sin + raw[i + 5] * cos;
+      positions.push(x0, y0, z0, x1, y1, z1);
+      const isUpperHorizontal = Math.abs(y0 - y1) < 0.05 && y0 >= topThreshold;
+      const rgb = edgeColorRgb(m.color, isRoofShape || isUpperHorizontal);
+      colors.push(rgb[0], rgb[1], rgb[2], rgb[0], rgb[1], rgb[2]);
+    }
+  }
+  if (!positions.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const lines = new THREE.LineSegments(geo, creaseMat);
+  lines.renderOrder = 1;
+  return lines;
+}
+
+// Soft procedural contact ambient occlusion grounding a tower's base onto its
+// street pad and plinth terrace.
+function buildContactAO(plot) {
+  const layers = contactLayersForPlot(plot);
+  if (!layers.length) return [];
+  const size = 128;
+  const pxPerM = size / PLOT_SIZE;
+  const out = [];
+  for (const layer of layers) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    const drawFootprints = (padPx, alpha) => {
+      g.fillStyle = `rgba(26, 22, 16, ${alpha})`;
+      for (const fp of layer.footprints) {
+        const cx = (fp.x + PLOT_SIZE / 2) * pxPerM;
+        const cz = (fp.z + PLOT_SIZE / 2) * pxPerM;
+        g.save();
+        g.translate(cx, cz);
+        if (fp.kind === 'circle') {
+          g.beginPath();
+          g.arc(0, 0, Math.max(1, fp.r * pxPerM + padPx), 0, Math.PI * 2);
+          g.fill();
+        } else {
+          if (fp.rot) g.rotate(-fp.rot);
+          const w = fp.w * pxPerM + padPx * 2;
+          const d = fp.d * pxPerM + padPx * 2;
+          g.fillRect(-w / 2, -d / 2, w, d);
+        }
+        g.restore();
+      }
+    };
+    // Concentric soft falloff rings (deterministic without relying on ctx.filter blur support).
+    drawFootprints(layer.blur * 1.15, layer.alpha * 0.24);
+    drawFootprints(layer.blur * 0.65, layer.alpha * 0.38);
+    drawFootprints(layer.blur * 0.28, layer.alpha * 0.55);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: (night ? SKY.night : SKY.day).contactOpacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const mesh = new THREE.Mesh(contactGeo, mat);
+    mesh.position.set(plot.center.x, layer.y, plot.center.z);
+    mesh.renderOrder = 0;
+    out.push({ mesh, tex, mat });
+  }
+  return out;
 }
 
 // Build the world ----------------------------------------------------------
@@ -322,19 +485,19 @@ const lots = new Map();
 const lanternTexture = haloTexture();
 const projected = new THREE.Vector3();
 let visitors = [];
-let visiblePieces = [], markerSignature;
+let visiblePieces = [], markerSignature, builtGroundSignature = '';
 function build(world) {
 
   // The table: a large plane under and around the grid. Pushed back in depth
   // so it never shows through the ground 5 cm above it.
-  tableMat = new THREE.MeshStandardMaterial({ color: TABLE_COLOR.clone(), roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
+  tableMat = new THREE.MeshStandardMaterial({ color: TABLE_COLOR.clone(), roughness: 1, metalness: 0, envMapIntensity: 0.04, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
   const table = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), tableMat);
   table.rotation.x = -Math.PI / 2;
   table.position.y = -0.05;
   table.receiveShadow = true;
   scene.add(table);
 
-  groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(new Set()), roughness: 1, metalness: 0 });
+  groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(new Set()), roughness: 1, metalness: 0, envMapIntensity: 0.04 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(GRID_W, GRID_D), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -353,7 +516,7 @@ function build(world) {
     const ghost = new THREE.LineSegments(wire, ghostMat);
     ghost.position.set(plot.center.x, 0, plot.center.z);
     scene.add(ghost);
-    lots.set(plot.id, {pad, ghost, plot, art:null, group:null, halo:null, pin:null, mark:null});
+    lots.set(plot.id, {pad, ghost, plot, art:null, group:null, solids:[], contacts:[], creases:null, halo:null, pin:null, mark:null});
   }
   applySky();
   aimAtBuilt(world);
@@ -364,6 +527,16 @@ function build(world) {
 function install(lot, plot) {
   if (lot.art === plot) return;
   if (lot.group) scene.remove(lot.group);
+  if (lot.creases) {
+    lot.creases.geometry.dispose();
+    lot.creases = null;
+  }
+  for (const c of lot.contacts) {
+    c.tex.dispose();
+    c.mat.dispose();
+  }
+  lot.contacts = [];
+  lot.solids = [];
   if (lot.halo) {
     scene.remove(lot.halo);
     halos.splice(halos.indexOf(lot.halo), 1);
@@ -377,10 +550,20 @@ function install(lot, plot) {
     const mesh = new THREE.Mesh(geometryFor(m.geometry), materialFor(m));
     mesh.position.set(...m.position);
     mesh.rotation.y = m.rotationY;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = !isGroundSlab(m);
+    mesh.receiveShadow = true;
     mesh.userData.plot = plot;
     lot.group.add(mesh);
+    lot.solids.push(mesh);
   }
+  const creases = buildCreaseLines(plot);
+  if (creases) {
+    lot.group.add(creases);
+    lot.creases = creases;
+  }
+  const contacts = buildContactAO(plot);
+  for (const c of contacts) lot.group.add(c.mesh);
+  lot.contacts = contacts;
   scene.add(lot.group);
   if (plot.lantern) {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:lanternTexture,
@@ -432,7 +615,7 @@ function updateWorld(pieces, slots, rows, arrivals = [], credits = new Map()) {
     lot.ghost.visible = !plot;
     lot.pad.userData.plot = plot || {id, title:slot?.title, status:row ? stateLabel(row) : slot ? 'Open plot' : 'Uncommissioned plot'};
     if (plot || slot || row) pickables.push(lot.pad);
-    if (lot.group) pickables.push(...lot.group.children);
+    if (lot.solids.length) pickables.push(...lot.solids);
     if (plot && arrivals.includes(id)) {
       if (!reducedMotion.matches) lot.arrival = performance.now();
       const by = creditHandle(credits.get(id)) || creditHandle(plot.author);
@@ -476,6 +659,15 @@ function updateWorld(pieces, slots, rows, arrivals = [], credits = new Map()) {
       lot.pin.setAttribute('aria-label', lot.pin.title);
     } else if (lot.pin) { lot.pin.remove(); lot.pin = null; }
   }
+  const builtSig = [...built.keys()].sort().join(',');
+  if (groundMat && builtSig !== builtGroundSignature) {
+    builtGroundSignature = builtSig;
+    const prevMap = groundMat.map;
+    groundMat.map = groundTexture(new Set(built.keys()));
+    groundMat.needsUpdate = true;
+    prevMap?.dispose();
+  }
+  fitShadowCamera(pieces);
   canvas.dataset.built = String(built.size);
   renderer.shadowMap.needsUpdate = dirty = true;
 }
@@ -602,13 +794,20 @@ function applySky() {
   const s = night ? SKY.night : SKY.day;
   scene.background.set(s.bg);
   scene.fog.color.set(s.bg);
+  scene.environment = night ? envTextures.night : envTextures.day;
   hemi.color.set(s.hemiSky);
   hemi.groundColor.set(s.hemiGround);
   hemi.intensity = s.hemi;
   sun.color.set(s.sun);
   sun.intensity = s.sunI;
+  fill.color.set(s.fill);
+  fill.intensity = s.fillI;
   renderer.toneMappingExposure = s.exposure;
   for (const mat of matCache.values()) mat.emissiveIntensity = s.emissive;
+  creaseMat.opacity = s.creaseOpacity;
+  for (const lot of lots.values()) {
+    for (const c of lot.contacts) c.mat.opacity = s.contactOpacity;
+  }
   if (groundMat) groundMat.color.copy(s.tint);
   if (tableMat) tableMat.color.copy(TABLE_COLOR).multiply(s.tint);
   if (ghostMat) {
@@ -751,10 +950,9 @@ function focusPlot(plot, { initial = false } = {}) {
   towerFramed = true;
   if (!initial) firstInput();
   if (walking) setWalking(false);
-  const h = Math.max(12,...(plot.meshes ?? []).map(mesh => mesh.bounds.max[1]));
-  orbit.target.set(plot.center.x, h*.45, plot.center.z);
-  const dir = new THREE.Vector3(.66,.37,.85).normalize();
-  camera.position.copy(orbit.target).addScaledVector(dir, Math.max(66, h*1.95));
+  const frame = computePlotFrame(plot, camera.aspect, camera.fov);
+  orbit.target.set(...frame.target);
+  camera.position.set(...frame.position);
   orbit.update();
   labelEl.hidden = true;
 }
