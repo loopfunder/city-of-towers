@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { label as stateLabel } from './live.js';
-import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine } from './geometry.js';
+import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine, creditHandle } from './geometry.js';
 
 const canvas = document.getElementById('world');
 const labelEl = document.getElementById('label');
@@ -435,7 +435,7 @@ function updateWorld(pieces, slots, rows, arrivals = [], credits = new Map()) {
     if (lot.group) pickables.push(...lot.group.children);
     if (plot && arrivals.includes(id)) {
       if (!reducedMotion.matches) lot.arrival = performance.now();
-      const by = credits.get(id) || (plot.author !== 'unknown' && plot.author);
+      const by = creditHandle(credits.get(id)) || creditHandle(plot.author);
       lot.caption ??= document.createElement('span');
       lot.caption.className = 'arrival-caption';
       lot.caption.textContent = by ? 'Placed by ' + by : 'Tower placed';

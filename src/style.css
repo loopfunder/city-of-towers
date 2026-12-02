@@ -666,7 +666,7 @@ footer nav {
   gap: 18px;
   flex-wrap: wrap;
 }
-.intro-links > a:last-child {
+.intro-links > a:not(.primary) {
   font-size: 13px;
   color: var(--muted);
   text-underline-offset: 3px;

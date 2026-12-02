@@ -127,11 +127,19 @@ export function plotToMeshes(plot) {
   return plot.primitives.slice(0, 64).filter(saneprimitive).map((p) => primitiveToMesh(p, origin)).filter(Boolean);
 }
 
+// Accepted credits use GitHub logins or the desk's ~name convention.
+export function creditHandle(author) {
+  if (typeof author !== 'string' || author === 'unknown') return '';
+  if (author.startsWith('@')) return HANDLE_RE.test(author.slice(1)) ? author : '';
+  if (!AUTHOR_RE.test(author)) return '';
+  return author.startsWith('~') ? author : '@' + author;
+}
+
 // The second line of the hover label.
 export function authorLine(title, author) {
   if (!title) return 'Anyone can build here.';
-  if (typeof author !== 'string' || author === 'unknown' || !AUTHOR_RE.test(author)) return 'author unknown';
-  return author.startsWith('~') ? `by ${author.slice(1)} (builder)` : `by @${author}`;
+  const by = creditHandle(author);
+  return by ? 'by ' + by : 'author unknown';
 }
 
 // Registry entries the viewer will fetch, in plot order, de-duplicated.

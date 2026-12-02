@@ -195,7 +195,8 @@ test('index.html: no build step, relative paths only, CSP hash matches the impor
   const hash = createHash('sha256').update(map, 'utf8').digest('base64');
   assert.ok(html.includes(`'sha256-${hash}'`), 'update the CSP hash in index.html after editing the import map');
   assert.ok(!/(?:src|href)="\//.test(html), 'no absolute paths');
-  assert.ok(!/(?:src|href)="https?:/.test(html), 'no third-party resources');
+  const resources = html.replace(/<a\b[^>]* href="https:\/\/loopfunder\.com\/help-build\/city-of-towers"[^>]*>/g, '');
+  assert.ok(!/(?:src|href)="https?:/.test(resources), 'only the contribution anchor may leave the project');
   for (const target of Object.values(JSON.parse(map).imports)) {
     assert.ok(target.startsWith('./'), target);
   }
@@ -244,7 +245,16 @@ test('the git log is read as e-mail, name and message, and the newest adding com
   assert.deepEqual(parseLog(''), {});
 });
 
-test('the viewer accepts a ~name author and labels it as a builder; GitHub handles as before', () => {
+test('published credits consistently format desk handles and GitHub logins without doubling prefixes', async () => {
+  const { creditHandle } = await import('../src/geometry.js');
+  assert.equal(typeof creditHandle, 'function');
+  for (const [input, expected] of [
+    ['~desk-name', '~desk-name'], ['git-name', '@git-name'], ['@git-name', '@git-name'],
+    ['unknown', ''], [null, ''], ['@~bad', ''], ['not a login', ''],
+  ]) assert.equal(creditHandle(input), expected);
+});
+
+test('the viewer accepts a ~name author and keeps its desk prefix; GitHub handles keep their account prefix', () => {
   const index = { plots: [
     { id: 'p001', file: 'plots/p001.json', title: 'a', author: '~bob-builds' },
     { id: 'p002', file: 'plots/p002.json', title: 'b', author: '~~bob' },
@@ -253,7 +263,7 @@ test('the viewer accepts a ~name author and labels it as a builder; GitHub handl
     { id: 'p005', file: 'plots/p005.json', title: 'e', author: 'bob~' },
   ] };
   assert.deepEqual(registryEntries(index).map((e) => e.author), ['~bob-builds', null, null, 'alice', null]);
-  assert.equal(authorLine('Tower', '~bob-builds'), 'by bob-builds (builder)');
+  assert.equal(authorLine('Tower', '~bob-builds'), 'by ~bob-builds');
   assert.equal(authorLine('Tower', 'alice'), 'by @alice');
   assert.equal(authorLine('Tower', 'unknown'), 'author unknown');
   assert.equal(authorLine('Tower', null), 'author unknown');

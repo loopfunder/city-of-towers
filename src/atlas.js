@@ -1,7 +1,7 @@
-import { boardUrl, CityLive, watchCity, label, handle } from './live.js';
+import { boardUrl, CityLive, watchCity, label } from './live.js';
 import { mountPlayer } from './player.js';
 import { worldPresence } from './presence.js';
-import { authorLine, PLOT_COUNT, plotCenter } from './geometry.js';
+import { authorLine, creditHandle, PLOT_COUNT, plotCenter } from './geometry.js';
 import { atlasReader, measurements } from './atlas-data.js';
 
 const el = (id) => document.getElementById(id);
@@ -312,7 +312,7 @@ function happening() {
     if (row) lines.push({id:slot.id,title:slot.title,status:label(row),at:row.since || state.accepted.get(slot.id)?.at});
   }
   const arrivals = pieces.map(p => {
-    const e = state.accepted.get(p.id), by = handle(e?.handle) || handle(p.author);
+    const e = state.accepted.get(p.id), by = creditHandle(e?.handle) || creditHandle(p.author);
     return {id:p.id,title:p.title,status: by ? 'Placed by ' + by : 'Placed · builder unrecorded', at:e?.at || state.observed.get(p.id)};
   });
   for (const [id,event] of state.departures) {

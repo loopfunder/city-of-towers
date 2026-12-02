@@ -31,3 +31,10 @@ test('tower measurements use the plot geometry and highest lantern', () => {
   const measured = world.plots.find(({ id }) => id === plot.id);
   assert.deepEqual(measurements(measured), { height: 47.1, lantern: 38.5, shapes: 4 });
 });
+
+test('the city introduction links directly to the contribution board before the model loads', () => {
+  const cover = html.match(/<section class="cover"[\s\S]*?<\/section>/)[0];
+  assert.match(cover, /<a[^>]*href="https:\/\/loopfunder\.com\/help-build\/city-of-towers"[^>]*>Add a tower\b/);
+  assert.match(cover, /href="#model"/);
+  assert.match(cover, /href="#commissions"/);
+});

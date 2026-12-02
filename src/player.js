@@ -1,4 +1,5 @@
-import { desk, project, handle } from './live.js';
+import { desk, project } from './live.js';
+import { creditHandle } from './geometry.js';
 import { makeReplay } from './replay.js';
 
 const $ = (id) => document.getElementById(id);
@@ -44,8 +45,9 @@ export function mountPlayer({ getWorld, render, restore }) {
       : source?.items?.length && !value
         ? 'Before the first placement'
         : 'Published order · dates unavailable';
+    const by = creditHandle(last?.item.handle);
     let caption = last
-      ? last.item.item_id + (last.remove ? ' removed' : (handle(last.item.handle) ? ' placed by ' + handle(last.item.handle) : ' placed'))
+      ? last.item.item_id + (last.remove ? ' removed' : (by ? ' placed by ' + by : ' placed'))
       : 'The empty world';
     if (value === replay.length) caption = replay.truncated ? 'Present day · partial history' : 'Present day';
     $('replay-event').textContent = caption;
