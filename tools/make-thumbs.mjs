@@ -65,7 +65,7 @@ function raster(faces, width, height) {
   }
   for (const { points, color, tone } of faces) {
     const rgb = [1, 3, 5].map((i) =>
-      Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - tone)),
+      Math.min(255, Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - tone))),
     );
     const vertices = points.map(project);
     for (let i = 1; i + 1 < vertices.length; i++) {

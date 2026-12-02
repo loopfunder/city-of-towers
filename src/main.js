@@ -11,8 +11,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { label as stateLabel } from './live.js';
 import { plotCenter, prismPositions, ghostFor, boxEdges, PLOT_SIZE, PLOT_COUNT, gridBounds, authorLine, creditHandle } from './geometry.js';
 import {
-  SUN_DIR, FILL_DIR, RENDER_PALETTE, materialProfile, isGroundSlab,
+  SUN_DIR, FILL_DIR, RIM_DIR, RENDER_PALETTE, materialProfile, isGroundSlab,
   edgeColorRgb, computePlotFrame, shadowBoundsForPlots, contactLayersForPlot,
+  roundedBoxData, bevelRadius, bevelRidgePoint, surfaceShade, CONTACT_FADE, groupByMaterial, standingBase,
 } from './render-style.js';
 
 const canvas = document.getElementById('world');
@@ -110,7 +111,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.06;
-sun.shadow.radius = 2;
+sun.shadow.radius = 3;
 
 // Secondary cool architectural fill (shadowless) keeps shaded facades readable
 // and differentiates opposite vertical walls.
@@ -118,8 +119,14 @@ const fill = new THREE.DirectionalLight(SKY.day.fill, SKY.day.fillI);
 fill.position.set(FILL_DIR[0] * 600, FILL_DIR[1] * 600, FILL_DIR[2] * 600);
 fill.target.position.set(0, 0, 0);
 
+// Cool rim from high behind (shadowless): a thin bright edge on roofs and on the
+// shaded side of silhouettes so towers separate from the pale table at city scale.
+const rim = new THREE.DirectionalLight(SKY.day.rim, SKY.day.rimI);
+rim.position.set(RIM_DIR[0] * 600, RIM_DIR[1] * 600, RIM_DIR[2] * 600);
+rim.target.position.set(0, 0, 0);
+
 fitShadowCamera();
-scene.add(hemi, sun, sun.target, fill, fill.target);
+scene.add(hemi, sun, sun.target, fill, fill.target, rim, rim.target);
 
 // Fit the sun's orthographic shadow camera tightly to the currently built plots
 // (or the full grid when empty) in light view space to maximise texel sharpness.
@@ -281,9 +288,58 @@ function groundTexture(builtIds) {
     g.fillStyle = RENDER_PALETTE.openPadLabel;
     g.fillText(id, px + side / 2, pz + side / 2);
   }
+  // A faint board grain and a soft fall-off toward the grid's edge so the table
+  // reads as a surface, not a flat fill (numbers and pads stay legible).
+  g.save();
+  g.globalAlpha = 0.03;
+  g.fillStyle = g.createPattern(grainTile(), 'repeat');
+  g.fillRect(0, 0, w, h);
+  g.restore();
+  const fall = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.hypot(w, h) / 2);
+  fall.addColorStop(0, 'rgba(60, 50, 36, 0)');
+  fall.addColorStop(1, 'rgba(60, 50, 36, 0.10)');
+  g.fillStyle = fall;
+  g.fillRect(0, 0, w, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+// A small deterministic grain tile (light and dark specks), repeated over the ground.
+let grain = null;
+function grainTile() {
+  if (grain) return grain;
+  const size = 64;
+  grain = document.createElement('canvas');
+  grain.width = grain.height = size;
+  const g = grain.getContext('2d');
+  const img = g.createImageData(size, size);
+  let seed = 0x2f6b9d1;
+  for (let i = 0; i < size * size; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const v = seed >>> 24;
+    const o = i * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v > 127 ? 255 : 40;
+    img.data[o + 3] = Math.abs(v - 127) * 2;
+  }
+  g.putImageData(img, 0, 0);
+  return grain;
+}
+
+// The table darkens gently away from the city (multiplies the table colour).
+function tableFalloffTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(size / 2, size / 2, size * 0.03, size / 2, size / 2, size * 0.36);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(1, '#dcd6cb');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -311,16 +367,43 @@ function geometryFor({ type, args }) {
   const key = `${type}:${args.join(',')}`;
   if (geoCache.has(key)) return geoCache.get(key);
   let geo;
-  if (type === 'box') geo = new THREE.BoxGeometry(...args);
-  else if (type === 'cylinder') geo = new THREE.CylinderGeometry(args[0], args[1], args[2], 24);
+  if (type === 'box') {
+    // Bevelled box: same declared size, edges rounded by a radius scaled to its smallest side.
+    // Tall walls get rows just above the foot so the baked contact fades over metres.
+    const cuts = args[1] > CONTACT_FADE * 1.5 ? [CONTACT_FADE / 2 - args[1] / 2, CONTACT_FADE - args[1] / 2] : [];
+    const data = roundedBoxData(...args, bevelRadius(args), cuts);
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
+    geo.setIndex(data.indices);
+  }
+  else if (type === 'cylinder') geo = columnGeometry(...args);
   else if (type === 'cone') geo = new THREE.ConeGeometry(args[0], args[1], 24);
-  else if (type === 'sphere') geo = new THREE.SphereGeometry(args[0], 24, 16);
+  // Small rounds (tree crowns, finials, lamps) need fewer facets to read as smooth.
+  else if (type === 'sphere') geo = args[0] < 1 ? new THREE.SphereGeometry(args[0], 14, 9) : args[0] < 3 ? new THREE.SphereGeometry(args[0], 20, 13) : new THREE.SphereGeometry(args[0], 28, 18);
   else if (type === 'prism') {
     geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(prismPositions(...args), 3));
     geo.computeVertexNormals();
   }
   geoCache.set(key, geo);
+  return geo;
+}
+
+// A cylinder (possibly tapered) with one extra ring just above its foot, so the
+// baked contact shading fades over a few metres instead of the whole column.
+function columnGeometry(top, bottom, height) {
+  const tall = height > CONTACT_FADE * 2;
+  const geo = new THREE.CylinderGeometry(top, bottom, height, 24, tall ? 2 : 1);
+  if (!tall) return geo;
+  const pos = geo.attributes.position;
+  const y = CONTACT_FADE - height / 2;
+  const t = CONTACT_FADE / height;
+  const scale = (bottom + (top - bottom) * t) / ((top + bottom) / 2 || 1);
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getY(i)) > 1e-6) continue; // only the middle ring of the wall
+    pos.setXYZ(i, pos.getX(i) * scale, y, pos.getZ(i) * scale);
+  }
   return geo;
 }
 
@@ -331,6 +414,25 @@ function edgePositionsFor(geometry) {
   if (geometry.type === 'sphere') {
     edgeGeoCache.set(key, null);
     return null;
+  }
+  if (geometry.type === 'box') {
+    // The 12 arrises of the box, laid on the ridge of their bevel.
+    const half = geometry.args.map((v) => v / 2);
+    const r = bevelRadius(geometry.args);
+    const arr = [];
+    for (let axis = 0; axis < 3; axis++) {
+      const a = (axis + 1) % 3, b = (axis + 2) % 3;
+      for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+        const p0 = [0, 0, 0], p1 = [0, 0, 0];
+        p0[axis] = -half[axis]; p1[axis] = half[axis];
+        p0[a] = p1[a] = sa * half[a];
+        p0[b] = p1[b] = sb * half[b];
+        arr.push(...bevelRidgePoint(p0, half, r), ...bevelRidgePoint(p1, half, r));
+      }
+    }
+    const out = new Float32Array(arr);
+    edgeGeoCache.set(key, out);
+    return out;
   }
   const edges = new THREE.EdgesGeometry(geometryFor(geometry), 28);
   const arr = edges.attributes.position ? new Float32Array(edges.attributes.position.array) : null;
@@ -352,12 +454,67 @@ function materialFor(m) {
     emissive: new THREE.Color(m.emissive ?? '#000000'),
     emissiveIntensity: (night ? SKY.night : SKY.day).emissive,
     flatShading: prof.flatShading,
+    vertexColors: true, // baked contact and roof/facade shading (multiplies the hex colour)
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
   matCache.set(key, mat);
   return mat;
+}
+
+// Bake one plot's primitives of one material into a single indexed geometry in world
+// space, with a per-vertex shading term (contact darkening near the surface each
+// primitive stands on, lighter tops, darker undersides).
+function mergedGeometry(members, all) {
+  let vertices = 0, indices = 0;
+  const parts = members.map((m) => {
+    const geo = geometryFor(m.geometry);
+    const count = geo.attributes.position.count;
+    vertices += count;
+    indices += geo.index ? geo.index.count : count;
+    return { m, geo, count, base: standingBase(m, all) };
+  });
+  const pos = new Float32Array(vertices * 3);
+  const nor = new Float32Array(vertices * 3);
+  const col = new Float32Array(vertices * 3);
+  const idx = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+  let vo = 0, io = 0;
+  for (const { m, geo, count, base } of parts) {
+    const P = geo.attributes.position.array;
+    const N = geo.attributes.normal.array;
+    const [mx, my, mz] = m.position;
+    const c = Math.cos(m.rotationY), s = Math.sin(m.rotationY);
+    for (let i = 0; i < count; i++) {
+      const k = i * 3, o = (vo + i) * 3;
+      const x = P[k], y = P[k + 1], z = P[k + 2];
+      pos[o] = mx + x * c + z * s;
+      pos[o + 1] = my + y;
+      pos[o + 2] = mz - x * s + z * c;
+      const nx = N[k], ny = N[k + 1], nz = N[k + 2];
+      nor[o] = nx * c + nz * s;
+      nor[o + 1] = ny;
+      nor[o + 2] = -nx * s + nz * c;
+      const shade = surfaceShade(ny, my + y - base, my + y);
+      col[o] = col[o + 1] = col[o + 2] = shade;
+    }
+    if (geo.index) {
+      const I = geo.index.array;
+      for (let i = 0; i < I.length; i++) idx[io + i] = I[i] + vo;
+      io += I.length;
+    } else {
+      for (let i = 0; i < count; i++) idx[io + i] = vo + i;
+      io += count;
+    }
+    vo += count;
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  merged.setIndex(new THREE.BufferAttribute(idx, 1));
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 const creaseMat = new THREE.LineBasicMaterial({
@@ -490,7 +647,7 @@ function build(world) {
 
   // The table: a large plane under and around the grid. Pushed back in depth
   // so it never shows through the ground 5 cm above it.
-  tableMat = new THREE.MeshStandardMaterial({ color: TABLE_COLOR.clone(), roughness: 1, metalness: 0, envMapIntensity: 0.04, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
+  tableMat = new THREE.MeshStandardMaterial({ color: TABLE_COLOR.clone(), map: tableFalloffTexture(), roughness: 1, metalness: 0, envMapIntensity: 0.04, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
   const table = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), tableMat);
   table.rotation.x = -Math.PI / 2;
   table.position.y = -0.05;
@@ -536,6 +693,7 @@ function install(lot, plot) {
     c.mat.dispose();
   }
   lot.contacts = [];
+  for (const mesh of lot.solids) mesh.geometry.dispose();
   lot.solids = [];
   if (lot.halo) {
     scene.remove(lot.halo);
@@ -546,13 +704,15 @@ function install(lot, plot) {
   lot.group = lot.halo = null;
   if (!plot) return;
   lot.group = new THREE.Group();
-  for (const m of plot.meshes) {
-    const mesh = new THREE.Mesh(geometryFor(m.geometry), materialFor(m));
-    mesh.position.set(...m.position);
-    mesh.rotation.y = m.rotationY;
-    mesh.castShadow = !isGroundSlab(m);
+  // One merged mesh per material (and shadow role) per plot keeps the draw calls
+  // to a handful per tower; every primitive is still drawn at its own size and place.
+  const groups = groupByMaterial(plot.meshes, (m) => materialFor(m).uuid + (isGroundSlab(m) ? '|slab' : '|cast'));
+  for (const [key, members] of groups) {
+    const mesh = new THREE.Mesh(mergedGeometry(members, plot.meshes), materialFor(members[0]));
+    mesh.castShadow = key.endsWith('|cast');
     mesh.receiveShadow = true;
     mesh.userData.plot = plot;
+    mesh.userData.primitives = members.length;
     lot.group.add(mesh);
     lot.solids.push(mesh);
   }
@@ -802,6 +962,8 @@ function applySky() {
   sun.intensity = s.sunI;
   fill.color.set(s.fill);
   fill.intensity = s.fillI;
+  rim.color.set(s.rim);
+  rim.intensity = s.rimI;
   renderer.toneMappingExposure = s.exposure;
   for (const mat of matCache.values()) mat.emissiveIntensity = s.emissive;
   creaseMat.opacity = s.creaseOpacity;

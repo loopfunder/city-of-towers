@@ -1,4 +1,29 @@
 // Shared orthographic survey projection for canvas studies and printed plates.
+import { SUN_DIR } from './render-style.js';
+
+// Plate shading from a face's outward normal, lit by the same grazing sun as the
+// 3D model: sunlit east walls full colour, roofs a little lighter than shaded
+// walls, shaded and north walls darker. Returned as a tone (colour * (1 - tone)).
+export function faceTone([nx, ny, nz]) {
+  const sun = Math.max(0, nx * SUN_DIR[0] + ny * SUN_DIR[1] + nz * SUN_DIR[2]);
+  const shade = 0.74 + 0.3 * sun + 0.05 * Math.max(0, ny) - 0.14 * Math.max(0, -ny);
+  return Number((1 - Math.min(1.04, shade)).toFixed(3));
+}
+
+// Newell normal of a polygon (robust to repeated points such as a cone's apex).
+function newell(points) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [ax, ay, az] = points[i];
+    const [bx, by, bz] = points[(i + 1) % points.length];
+    x += (ay - by) * (az + bz);
+    y += (az - bz) * (ax + bx);
+    z += (ax - bx) * (ay + by);
+  }
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+
 export function projectedFaces(plot) {
   const faces = [];
   const angle = 0.53;
@@ -26,7 +51,15 @@ export function projectedFaces(plot) {
         my + y,
         mz - plot.center.z - x * Math.sin(turn) + z * Math.cos(turn),
       ]);
-    function face(vertices, tone) {
+    // Outward world normal of a local polygon (the primitive is convex and centred).
+    function normalOf(vertices) {
+      let n = newell(vertices);
+      const c = vertices.reduce((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]);
+      if (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] < 0) n = n.map((v) => -v);
+      return [n[0] * Math.cos(turn) + n[2] * Math.sin(turn), n[1], -n[0] * Math.sin(turn) + n[2] * Math.cos(turn)];
+    }
+    function face(vertices) {
+      const tone = faceTone(normalOf(vertices));
       const points = vertices.map(vertex);
       faces.push({
         points,
@@ -51,11 +84,11 @@ export function projectedFaces(plot) {
             ];
       const front = outline.map(([x, y]) => [x, y, c / 2]);
       const back = outline.map(([x, y]) => [x, y, -c / 2]);
-      face(front, 0);
-      face(back, 0.09);
+      face(front);
+      face(back);
       for (let i = 0; i < outline.length; i++) {
         const j = (i + 1) % outline.length;
-        face([front[i], front[j], back[j], back[i]], i === 1 ? 0.14 : 0.03);
+        face([front[i], front[j], back[j], back[i]]);
       }
     } else {
       const steps = 16;
@@ -77,13 +110,10 @@ export function projectedFaces(plot) {
       for (let j = 1; j < rings.length; j++) {
         for (let i = 0; i < steps; i++) {
           const k = (i + 1) % steps;
-          face(
-            [rings[j - 1][i], rings[j - 1][k], rings[j][k], rings[j][i]],
-            0.1 + 0.1 * Math.cos((i * 2 * Math.PI) / steps),
-          );
+          face([rings[j - 1][i], rings[j - 1][k], rings[j][k], rings[j][i]]);
         }
       }
-      if (type === 'cylinder') face(rings.at(-1), 0);
+      if (type === 'cylinder') face(rings.at(-1));
     }
   }
   return faces;
