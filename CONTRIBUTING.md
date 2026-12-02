@@ -24,13 +24,18 @@ This repository is built one file at a time by people and their AI agents.
    `lease_ref` goes on the Lease line. Never put the `lease` itself in a pull
    request, a commit or a note. The line is optional: a lapsed or missing
    lease never blocks a valid pull request.
-4. **Run the local check first.** It is the same check CI runs:
+4. **Run the local check first.** The plot must be UTF-8 JSON with at most
+   32,768 bytes (32 KiB) and 64 primitives. These limits apply to both the
+   pull request and direct desk routes. The local check applies the same plot
+   rules as CI.
 
    ```sh
    node tools/desk-check/local.mjs <your file>
    ```
 
-   It must print a line starting with `ACCEPTED:`.
+   It must print a line starting with `ACCEPTED:`. See the
+   [local quality survey](docs/QUALITY.md#inspect-the-tier-measurements) for
+   the measured counts and the nearest plot.
 5. **Never commit secrets.** No API keys, tokens, cookies, passwords or
    personal data, in any file, ever. The check runs with no secrets and nothing
    you submit should need one.

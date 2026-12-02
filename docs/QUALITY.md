@@ -40,6 +40,21 @@ node tools/desk-check/local.mjs plots/p021.json
 
 The final line begins with `ACCEPTED` on success. A rejection gives the measured shortfall or names the tower your design resembles. To try a worked study without filling its slot, run `node tools/desk-check/plot.mjs test/fixtures/quality/p023.json`. A future contribution can change the nearest neighbour. The fixture tests reproduce the examples against a fixed comparison set.
 
+## Inspect the tier measurements
+
+From the project root, run the survey on a plot named for its slot.
+
+```sh
+node tools/plot-survey.mjs plots/p021.json
+```
+
+It shows substantial parts, forms, base levels and plan sites with their
+minimums. It also names the closest plot in your checkout and gives the
+measured distance and required minimum for that pair. A fresh checkout keeps
+the comparison current. You can survey a well-formed plot below its tier
+minimums while you are revising it. Run the local desk check for the verdict
+against all existing plots.
+
 ## Work bounds and older plots
 
 Each file is at most 32,768 bytes and contains at most 64 primitives. Richness and craft survey at most 64 × 64 enclosure tests and 64 × 64 distances between horizontal centres. Each median sorts at most 64 entries. For each of at most 119 other plots, each of two scale comparisons builds at most 4,096 possible pairs and takes at most 64 matching passes over those edges. The separate exact comparison visits at most 64 keys. All of this work uses local files.
